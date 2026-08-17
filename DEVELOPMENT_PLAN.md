@@ -1,0 +1,483 @@
+# Development Plan — Gold Price Telegram Bot
+
+| | |
+|---|---|
+| **Status** | Ready to execute |
+| **Last updated** | 2026-08-18 |
+| **Strategy** | Walking skeleton first, then fill in behind it |
+| **Total** | 10 tasks · 136 checkpoints · ~12 hours |
+| **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
+
+### Overall progress
+
+```
+██░░░░░░░░░░░░░░░░░░  10%   14/136
+```
+
+| Phase | Progress | Done |
+|---|---|---|
+| 0 · Foundation | `██████░░░░` | 14/23 |
+| 1 · Walking skeleton | `░░░░░░░░░░` | 0/14 |
+| 2 · Data layer | `░░░░░░░░░░` | 0/30 |
+| 3 · Presentation | `░░░░░░░░░░` | 0/34 |
+| 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
+| 5 · Hardening | `░░░░░░░░░░` | 0/23 |
+
+---
+
+## How to use this plan
+
+Work top to bottom. Each task is one focused session and one commit, and ends in a state where `npm run check` passes and `main` still works.
+
+**To have Claude execute a task:** `/executing` picks up the next unticked task, or name one with `/executing T3`. It implements, verifies, ticks only what it actually proved, updates the bars, and commits using the task's own commit message — one task per run, stopping at any manual verification step for you to confirm on your phone.
+
+**To have Claude review one:** `/review` inspects the most recently completed task (or `/review T3`, or `/review all`). It runs the suite, re-tests the ticked boxes to catch false claims, checks the code against the traps and conventions, walks manual tests with you, and logs anything it finds to `bug_finding.md`. It documents only — fixes go back through `/executing`.
+
+Tick boxes as you go — **Build** boxes are things to make, **Verify** boxes are things to prove. **A task is done when its Verify block is fully ticked**, not when the code is written. If you can't verify something, the task was scoped wrong; say so and we'll re-cut it.
+
+**Updating the bars.** Don't. Tick the checkboxes and run:
+
+```bash
+npm run progress          # or: node scripts/update-progress.mjs
+```
+
+Checkboxes are the source of truth. The script recounts them and rewrites every bar, percentage and count — per task, per phase, the overall bar, and the tracker table at the bottom. Nothing else in the document is touched.
+
+`npm run progress:check` changes nothing and exits non-zero if the bars are stale, which makes it usable as a pre-commit hook or CI step.
+
+A bar only renders as full when the task genuinely is complete — 135/136 shows one empty block and 99%, never a finished-looking bar.
+
+Estimates are for planning your session, not a commitment. The variable here is upstream APIs behaving unexpectedly, which is why the riskiest data work sits in the middle, after the bot is already proven to run.
+
+### Why walking skeleton
+
+T2 puts a working bot on your phone before any real data exists. Telegram setup fails for environmental reasons — bad token, network, two processes polling the same bot — and those are miserable to debug when tangled up with data-parsing bugs. Separating them means that when `/price` later returns something wrong, you already know the transport works.
+
+---
+
+## Dependency graph
+
+```mermaid
+flowchart TD
+    T0[T0 · Scaffold] --> T1[T1 · Config + Types]
+    T1 --> T2[T2 · Walking skeleton bot]
+    T1 --> T3[T3 · World source]
+    T1 --> T4[T4 · Vietnam source]
+    T2 --> T6
+    T3 --> T5[T5 · Format layer]
+    T4 --> T5
+    T5 --> T6[T6 · Wire /price + keyboard]
+    T6 --> T7[T7 · Scheduler]
+    T6 --> T8[T8 · Degradation hardening]
+    T7 --> T9[T9 · README + final sweep]
+    T8 --> T9
+
+    style T2 fill:#2d5016,color:#fff
+    style T6 fill:#2d5016,color:#fff
+```
+
+**T3 and T4 are independent** — do them in either order, or batch them in one sitting if you have a long block free. Everything else is strictly sequential.
+
+The two green nodes are the milestones worth stopping to enjoy: T2 is a bot that talks to you, T6 is the actual product.
+
+---
+
+# Phase 0 — Foundation
+
+## T0 · Project scaffold and toolchain
+
+**~45 min** · depends on: nothing
+
+```
+████████████████████  100%   14/14
+```
+
+Get an empty but fully wired project where the quality gate runs green, before any real code exists. Doing this first means every later task inherits a working `npm run check`.
+
+**Build**
+
+- [x] `git init`, plus `.gitignore` covering `node_modules/`, `.env`, `*.log`, `.DS_Store`
+- [x] `package.json` per guidelines §8 — `"type": "module"`, `"engines": { "node": ">=24" }`, all nine scripts
+- [x] `npm i grammy node-cron` and `npm i -D typescript @biomejs/biome @types/node`
+- [x] `tsconfig.json` exactly as in guidelines §8 — `strict`, `noEmit`, `erasableSyntaxOnly`, `allowImportingTsExtensions`, `noUncheckedIndexedAccess`
+- [x] `biome.json` via `npx biome init`
+- [x] `.env.example` listing all five variables with placeholders
+- [x] `src/index.ts` stub that logs and exits, plus a throwaway `src/smoke.test.ts` to prove the runner works
+- [x] Create the bot with [@BotFather](https://t.me/BotFather), token into `.env` — needed in T2, and a five-minute detour you don't want mid-task
+
+**Verify**
+
+- [x] `npm run typecheck` — clean
+- [x] `npm run lint` — clean
+- [x] `npm test` — the smoke test runs and passes
+- [x] `npm run check` — all three green (**AC-0**)
+- [x] `package.json` has exactly two entries under `dependencies` (**AC-1**)
+- [x] `git status` shows `.env` untracked and `.env.example` tracked
+
+> **Gotcha:** if `npm test` reports no tests found, you've used `node --test src/` instead of the glob. Directory form does not match `.ts` files. Guidelines §7.
+
+**Commit:** `chore: scaffold project with typescript, biome and node:test`
+
+---
+
+## T1 · Config and domain types
+
+**~45 min** · depends on: T0
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/9
+```
+
+The two leaf modules everything else imports. Getting the types right here is what makes the compiler enforce the degradation rules later, so don't rush the nullability.
+
+**Build**
+
+- [ ] `src/types.ts` — `WorldPrice`, `VietnamPrice`, `PriceSnapshot` from guidelines §4, keeping the doc comments that cite FR ids
+- [ ] `src/config.ts` — reads `process.env` **once**, exports a typed frozen `Config`; defaults live here, not at call sites; validates token presence (**FR-24**), IANA timezone, and cron expression; `chatId` is `string | null` because absent is legal (**FR-11**)
+- [ ] `src/config.test.ts`
+
+**Out of scope:** anything that *reads* config. Just the module.
+
+**Verify**
+
+- [ ] Test: missing token throws, and the message names the variable
+- [ ] Test: absent `CHAT_ID` yields `null` rather than throwing
+- [ ] Test: defaults applied when optional vars are unset
+- [ ] Test: an invalid timezone string is rejected
+- [ ] Grep the diff — no token value in any log line (**FR-25**)
+- [ ] `npm run check` green
+
+**Commit:** `feat: add typed config loader and domain types`
+
+---
+
+# Phase 1 — Walking skeleton
+
+## T2 · A bot that talks 🎯
+
+**~1 h** · depends on: T1
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/14
+```
+
+**Milestone: a real bot replying on your phone.** No price data yet — `/price` returns placeholder text. The point is proving the transport end to end.
+
+**Build**
+
+- [ ] `src/index.ts` — grammY `Bot`, long polling via `bot.start()`, startup log
+- [ ] `/start` — welcome text, and **`console.log` the chat id** (**FR-1**)
+- [ ] `/help` — command list (**FR-3**)
+- [ ] `/price` — replies `"Price data coming soon"` for now
+- [ ] Unknown input — ignored or pointed at `/help`, never an error (**FR-4**)
+- [ ] `bot.catch()` registered (**FR-23**)
+
+**Verify** — manual, on a real device
+
+- [ ] `npm start` logs that the bot is running, no token error (**AC-2**)
+- [ ] `/start` replies, and the chat id appears in your terminal (**AC-3**)
+- [ ] Copy that chat id into `.env` as `CHAT_ID` — T7 needs it
+- [ ] `/help` lists the commands
+- [ ] `/price` returns the placeholder
+- [ ] Send random text — no crash, no error reply (**FR-4**)
+- [ ] Ctrl+C stops cleanly
+- [ ] `npm run check` green
+
+> Only ever run **one** instance. Two processes polling the same token fight over updates and produce baffling behaviour.
+
+**Commit:** `feat: add telegram bot with start, help and placeholder price`
+
+---
+
+# Phase 2 — Data layer
+
+> T3 and T4 are independent. Either order.
+
+## T3 · World price source
+
+**~1.5 h** · depends on: T1
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/14
+```
+
+`gold-api` for the displayed spot price, Yahoo purely for the day change. Keep the two roles distinct — that separation *is* Trap 2.
+
+**Build** — `src/sources/world.ts`, exporting `fetchWorldPrice(): Promise<WorldPrice>`
+
+- [ ] Primary: `GET https://api.gold-api.com/price/XAU` → `price`, `source: "gold-api"`
+- [ ] Day change from Yahoo `GC=F`: `(regularMarketPrice - chartPreviousClose) / chartPreviousClose`
+- [ ] Fallback: gold-api down → Yahoo's price, `source: "yahoo-fallback"` (**FR-17**); Yahoo down → spot with `changePct: null` (**FR-18**); both down → throw
+- [ ] `AbortSignal.timeout(8_000)` on every fetch (**FR-20**)
+- [ ] Browser `User-Agent` on every fetch (**FR-21**)
+- [ ] Validate shape before trusting it — a 200 with changed JSON is the realistic failure
+- [ ] `asOf` is **our** fetch time (**FR-14**)
+
+**Verify** — `src/sources/world.test.ts`, stubbed fetch, no live calls
+
+- [ ] Happy path returns spot price with `source: "gold-api"`
+- [ ] Day change math: `4437.3` vs `4420.4` → `+0.38%` (**AC-10**)
+- [ ] Negative change produces a negative `changePct`
+- [ ] gold-api fails → Yahoo price used, `source: "yahoo-fallback"` (**FR-17**)
+- [ ] Yahoo fails → spot returned, `changePct === null` (**FR-18**)
+- [ ] Both fail → throws
+- [ ] Malformed JSON (200 but no `price`) → throws, not `undefined`
+
+**Commit:** `feat: add world gold price source with yahoo fallback`
+
+---
+
+## T4 · Vietnam price source ⚠️
+
+**~1.5 h** · depends on: T1
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/16
+```
+
+**Two of the three PRD traps live in this file.** Read PRD §6.1 before starting — not after.
+
+**Build** — `src/sources/vietnam.ts`, exporting `fetchVietnamPrice(): Promise<VietnamPrice>`
+
+- [ ] `GET https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price`
+- [ ] Select `data[]` where `masp === "SJC"`; throw a named error if absent (PNJ changed its codes)
+- [ ] **Trap 1:** multiply `giamua`/`giaban` by `10_000` → VND per lượng, with a comment citing the trap
+- [ ] `label` from `tensp`, `branch` from `chinhanh`
+- [ ] **Trap 3:** explicit `DD/MM/YYYY HH:mm:ss` parser for `updateDate` — **never** `new Date()`, which yields `Invalid Date` while still being typed `Date`
+- [ ] `isStale` — true when `updatedAt` is not today in `TIMEZONE` (**FR-15a**)
+- [ ] Timeout and User-Agent as T3 (**FR-20**, **FR-21**)
+
+**Verify** — `src/sources/vietnam.test.ts`, stubbed fixtures
+
+- [ ] `giaban: 14420` → `sell === 144_200_000` (**Trap 1**)
+- [ ] A sell price outside 50M–500M is rejected as implausible
+- [ ] `"17/08/2026 13:17:24"` parses to 17 Aug 2026, **not** `Invalid Date` (**Trap 3**)
+- [ ] Assert explicitly that `new Date("17/08/2026")` *is* `Invalid Date` — documents in the suite why the custom parser exists
+- [ ] `isStale === false` for today, `true` for yesterday
+- [ ] Staleness evaluated in `Asia/Ho_Chi_Minh`, not the host zone — test with a fixed clock
+- [ ] `branch` and `label` populated from `chinhanh` / `tensp` (**FR-15b**)
+- [ ] Response with no `masp: "SJC"` row throws a clear error
+- [ ] `npm run check` green
+
+**Commit:** `feat: add PNJ vietnam gold source with staleness detection`
+
+---
+
+# Phase 3 — Presentation
+
+## T5 · Message formatting and degradation
+
+**~2 h** · depends on: T3, T4
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/20
+```
+
+The largest task, and where the TypeScript choice earns its keep. The nullable matrix means several rendering paths, and the compiler will list the ones you forgot.
+
+**Build** — `src/format.ts`
+
+- [ ] `getSnapshot(): Promise<PriceSnapshot>` — both sources via **`Promise.allSettled`** (**FR-16**). Never `Promise.all`
+- [ ] `formatMessage(snapshot): string` — HTML, per PRD §5
+- [ ] USD `Intl.NumberFormat("en-US")` 2dp, VND `"vi-VN"` 0dp, explicit `timeZone` everywhere (**FR-12**)
+- [ ] Day change ▲ / ▼, whole line omitted when `changePct` is null (**FR-13**)
+- [ ] World section stamped with our fetch time (**FR-14**)
+- [ ] Vietnam stamped with PNJ's `updateDate` and attributed to PNJ + branch (**FR-15**, **FR-15b**)
+- [ ] `⚠️ not updated today` when `isStale` (**FR-15a**)
+- [ ] A null section renders as unavailable, the other still renders (**FR-15c**, **FR-19**)
+- [ ] Both null → explanatory message, never empty, never a throw (**FR-22**)
+- [ ] HTML-escape every interpolated value
+
+**Verify** — `src/format.test.ts`, snapshot fixtures only, no network
+
+- [ ] Both present → matches PRD §5 layout
+- [ ] `changePct: null` → no day-change line, no stray `null` or `NaN` (**FR-18**)
+- [ ] `world: null` → Vietnam still renders (**FR-15c**)
+- [ ] `vietnam: null` → world still renders (**FR-19**)
+- [ ] Both null → explanatory message, no throw (**FR-22**)
+- [ ] `isStale: true` → warning present, and the date shown is PNJ's, not now (**AC-12**, **AC-13**)
+- [ ] VND renders as `144.200.000`, not `14.420` (**AC-4** guard)
+- [ ] Vietnam section names PNJ and the branch (**AC-11**)
+- [ ] A `<script>` in `label` comes out escaped
+- [ ] `npm run check` green
+
+**Commit:** `feat: add message formatting with full degradation handling`
+
+---
+
+## T6 · Wire it up 🎯
+
+**~1.5 h** · depends on: T2, T5
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/14
+```
+
+**Milestone: the actual product.** Real prices, real button, real refresh.
+
+**Build**
+
+- [ ] `src/keyboard.ts` — `📈 View on TradingView` URL button → `https://www.tradingview.com/symbols/XAUUSD/` (**FR-5**)
+- [ ] `🔄 Refresh` callback button, data `"refresh"` (**FR-6**)
+- [ ] `/price` now calls `getSnapshot()` + `formatMessage()` + keyboard (**FR-2**)
+- [ ] `callbackQuery("refresh")` — re-fetch, `editMessageText`, keep the keyboard
+- [ ] `answerCallbackQuery()` always, so the spinner clears (**FR-7**)
+- [ ] Catch **only** `message is not modified` and treat it as success (**FR-8**). No blanket catch
+
+**Verify** — manual, on a device
+
+- [ ] `/price` shows a plausible USD spot price **and** VND in the hundred-millions. **If VND reads `14.420 ₫`, Trap 1 regressed** (**AC-4**)
+- [ ] Tapping *View on TradingView* opens the XAU/USD chart (**AC-5**)
+- [ ] Tapping *Refresh* updates in place, no error toast, spinner clears (**AC-6**)
+- [ ] Tap *Refresh* twice quickly with an unchanged price → still no error (**FR-8**)
+- [ ] Vietnam section names PNJ and the branch (**AC-11**)
+- [ ] Vietnam timestamp equals the raw `updateDate` — cross-check against `/gold-bot-check` (**AC-12**)
+- [ ] If it's a weekend, the `⚠️ not updated today` flag shows (**AC-13**)
+- [ ] `npm run check` green
+
+**Commit:** `feat: wire /price to live data with tradingview and refresh buttons`
+
+---
+
+# Phase 4 — Scheduling
+
+## T7 · Scheduled push
+
+**~1 h** · depends on: T6
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/12
+```
+
+**Build** — `src/scheduler.ts`
+
+- [ ] `cron.schedule(config.scheduleCron, task, { timezone: config.timezone })` — node-cron v4 signature
+- [ ] Sends the identical message and keyboard as `/price` (**FR-10**) — reuse `getSnapshot`/`formatMessage`, don't duplicate
+- [ ] Registered from `index.ts` only when `SCHEDULE_ENABLED` **and** `CHAT_ID` is set (**FR-9**)
+- [ ] Enabled but no `CHAT_ID` → log a warning and start anyway (**FR-11**)
+- [ ] A failure inside the job logs and does not kill the process
+
+**Verify**
+
+- [ ] Set `SCHEDULE_CRON` two minutes ahead, restart → push arrives unprompted (**AC-7**)
+- [ ] The pushed message is identical to `/price`, keyboard included (**FR-10**)
+- [ ] Buttons on the pushed message work
+- [ ] Unset `CHAT_ID` → warning logged, bot still starts, `/price` still works (**FR-11**)
+- [ ] `SCHEDULE_ENABLED=false` → no job registered
+- [ ] **Restore `SCHEDULE_CRON` to `0 9 * * *`** before committing
+- [ ] `npm run check` green
+
+**Commit:** `feat: add scheduled daily price push`
+
+---
+
+# Phase 5 — Hardening
+
+## T8 · Degradation, for real
+
+**~1 h** · depends on: T6
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/10
+```
+
+T5 proved degradation against fixtures. This proves it against the running bot — the integration wiring is a separate failure surface from the formatting logic, and only this task covers it.
+
+**Build**
+
+- [ ] Fix whatever the fault injection below surfaces (often nothing new is needed)
+
+**Verify** — point URLs at bad hosts, one at a time
+
+- [ ] gold-api unreachable → `/price` still replies via the Yahoo fallback (**AC-8**)
+- [ ] Yahoo unreachable → price shown, day change silently omitted (**FR-18**)
+- [ ] PNJ unreachable → world renders, Vietnam marked unavailable (**AC-9**)
+- [ ] All three unreachable → explanatory message, no crash, no silence (**FR-22**)
+- [ ] Bot still alive and responsive after every case above (**FR-23**)
+- [ ] Simulate a slow source → reply within ~8s, no indefinite hang (**FR-20**)
+- [ ] A 200 with unexpected JSON degrades rather than rendering `undefined`
+- [ ] **Revert every URL change** before committing
+- [ ] `npm run check` green
+
+**Commit:** `fix: harden degradation paths surfaced by fault injection`
+
+---
+
+## T9 · README and final acceptance sweep
+
+**~1 h** · depends on: T7, T8
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/13
+```
+
+**Build** — `README.md`
+
+- [ ] What the bot does, in three lines
+- [ ] Setup: BotFather → token → `.env` → `npm install` → `npm start`
+- [ ] **How to get your chat id** via `/start` — the one non-obvious step
+- [ ] Env var table, linking PRD §8 rather than duplicating it
+- [ ] `npm run check` before committing
+- [ ] Deploy notes: one instance only, and **drop `--env-file=.env`** on hosts that inject env vars
+- [ ] Links to PRD, guidelines, this plan, and `/gold-bot-check`
+
+**Verify**
+
+- [ ] Run `/gold-bot-check` first, so a red AC means our bug and not an upstream outage
+- [ ] Walk **AC-0 through AC-13** in PRD §10 top to bottom — every one passes
+- [ ] Follow your own README from scratch: delete `.env`, recreate from `.env.example`, confirm the instructions suffice
+- [ ] PRD status changed from `Approved, not yet implemented` to `Implemented`
+- [ ] `git log --oneline` reads as a coherent history
+- [ ] No secret anywhere in the repo or its history
+
+**Commit:** `docs: add README and complete acceptance sweep`
+
+---
+
+## Coverage matrix
+
+Every requirement maps to the task that delivers it. Nothing orphaned.
+
+| Task | Functional requirements | Acceptance criteria |
+|---|---|---|
+| T0 | — | AC-0, AC-1 |
+| T1 | FR-24, FR-25 | — |
+| T2 | FR-1, FR-3, FR-4, FR-23 | AC-2, AC-3 |
+| T3 | FR-17, FR-18, FR-20, FR-21 | AC-10 |
+| T4 | FR-20, FR-21 (+ Traps 1, 3) | — |
+| T5 | FR-12, FR-13, FR-14, FR-15, FR-15a, FR-15b, FR-15c, FR-16, FR-19, FR-22 | — |
+| T6 | FR-2, FR-5, FR-6, FR-7, FR-8 | AC-4, AC-5, AC-6, AC-11, AC-12, AC-13 |
+| T7 | FR-9, FR-10, FR-11 | AC-7 |
+| T8 | FR-22 end-to-end | AC-8, AC-9 |
+| T9 | — | full AC-0…AC-13 sweep |
+
+---
+
+## Risks
+
+| Risk | Likelihood | Mitigation |
+|---|---|---|
+| An upstream changes shape mid-build | Medium | `/gold-bot-check` tells you in seconds whether it's them or you. Run it before debugging anything |
+| Trap 1 regresses silently | Medium | Unit test in T4 plus the magnitude guard; visual check in T6 and AC-4 |
+| PNJ weekend staleness read as a bug | Medium | Documented in PRD Trap 3; T4 tests it; the `⚠️` flag makes it visible rather than mysterious |
+| Two bot instances polling at once | Low | Called out in T2 and the README. Symptom is messages arriving erratically or not at all |
+| Timezone handling wrong on a cloud host | Low | Every `Intl` call takes an explicit `timeZone`; never rely on host default. T4 tests with a fixed clock |
+| `tsc` skipped, types become decoration | Low | `npm run check` gates every commit; AC-0 makes it an acceptance criterion |
+
+---
+
+## Task tracker
+
+| | Task | Progress | Done | Est. |
+|---|---|---|---|---|
+| T0 | Scaffold | `████████████████████` | 14/14 | ~45 min |
+| T1 | Config + types | `░░░░░░░░░░░░░░░░░░░░` | 0/9 | ~45 min |
+| T2 | Walking skeleton bot 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
+| T3 | World source | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
+| T4 | Vietnam source ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/16 | ~1.5 h |
+| T5 | Format + degradation | `░░░░░░░░░░░░░░░░░░░░` | 0/20 | ~2 h |
+| T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
+| T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
+| T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
+| T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/13 | ~1 h |
+| | **Total** | `██░░░░░░░░░░░░░░░░░░` | **14/136** | **~12 h** |
