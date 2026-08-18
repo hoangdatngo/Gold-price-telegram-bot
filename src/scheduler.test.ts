@@ -16,12 +16,13 @@ const CONFIG: Config = {
 function recorder() {
   const calls: { expression: string; timezone?: string }[] = [];
   let task: (() => void | Promise<void>) | undefined;
+  let destroyed = 0;
   const scheduleFn: ScheduleFn = (expression, fn, options) => {
     calls.push({ expression, timezone: options?.timezone });
     task = fn;
-    return {};
+    return { destroy: () => void destroyed++ };
   };
-  return { calls, scheduleFn, run: () => task?.() };
+  return { calls, scheduleFn, run: () => task?.(), destroyed: () => destroyed };
 }
 
 test("registers the job with the configured expression and zone", () => {
@@ -100,4 +101,24 @@ test("an empty-string chat id counts as absent", () => {
   );
   assert.equal(result.started, false);
   assert.equal(calls.length, 0);
+});
+
+test("a started schedule can be stopped, destroying the timer", async () => {
+  // BUG-018. node-cron's timer holds the event loop open, so without this the process
+  // never exits after bot.stop() — Ctrl+C prints "stopping…" and then hangs.
+  const { scheduleFn, destroyed } = recorder();
+  const result = startScheduledPush(CONFIG, async () => {}, scheduleFn);
+
+  assert.equal(result.started, true);
+  assert.equal(destroyed(), 0, "not destroyed before shutdown");
+  if (result.started) await result.stop();
+  assert.equal(destroyed(), 1, "shutdown must destroy the cron task");
+});
+
+test("a schedule that never started exposes no stop to call", () => {
+  // The discriminated union means index.ts cannot forget the started check.
+  const { scheduleFn } = recorder();
+  const result = startScheduledPush({ ...CONFIG, chatId: null }, async () => {}, scheduleFn);
+  assert.equal(result.started, false);
+  assert.ok(!("stop" in result), "no stop on a schedule that was never registered");
 });

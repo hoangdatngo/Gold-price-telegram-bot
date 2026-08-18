@@ -34,6 +34,7 @@
 | BUG-015 | Nit | T5 | Flat market rendered `▲ +0.00%`; arrow now follows the rounded value | 2026-08-18 |
 | BUG-016 | Minor | T6 | `isNotModified` (FR-8) had no coverage; extracted and tested | 2026-08-18 |
 | BUG-017 | Minor | T6 | A throwing `answerCallbackQuery` in `finally` masked the original error | 2026-08-18 |
+| BUG-018 | Major | T7 | A registered cron job kept the process alive; Ctrl+C never exited | 2026-08-18 |
 
 ---
 
@@ -717,3 +718,66 @@ bot.callbackQuery(REFRESH_CALLBACK, async (ctx) => {
   }
 });
 ```
+
+---
+
+### BUG-018 · A registered cron job stops the process from ever exiting
+
+- **Severity:** Major (regression — breaks behaviour T2 verified)
+- **Status:** Fixed in a follow-up to T7
+- **Task:** T7
+- **Requirement:** T2 verify box "Ctrl+C stops cleanly"
+- **File:** `src/scheduler.ts` — the return value of `scheduleFn`; `src/index.ts` — the
+  `SIGINT`/`SIGTERM` handler
+
+**Expected.** Ctrl+C stops the bot and returns the shell prompt. T2 verified exactly this
+on the user's console, and the earlier shutdown probe measured the process exiting 0.2s
+after `bot.stop()`.
+
+**Actual.** `startScheduledPush` discards the `ScheduledTask` that `cron.schedule` returns,
+so nothing ever stops the timer. `bot.stop()` resolves, `bot.start()` resolves, the module
+finishes — and the process stays alive indefinitely because node-cron's timer is still
+holding the event loop open. `process.on("exit")` never fires:
+
+```
+[0.8s] polling, cron registered
+[4.0s] calling bot.stop()
+[4.0s] start() resolved
+      … no exit. Killed at the 45s ceiling.
+```
+
+The same probe without a cron job exits in 0.2s, which places the cause squarely on T7.
+
+What the user sees: Ctrl+C prints `[SIGINT] stopping…` and then nothing. It looks like the
+hang I originally suspected in T2 and disproved — now genuinely real, for a different
+reason. On a cloud host it means SIGTERM during a deploy is ignored until the platform
+force-kills the container.
+
+**Note on the checklist.** T2's "Ctrl+C stops cleanly" box is still ticked and was honestly
+ticked — it was true when verified. A tick is a point-in-time claim, and a later task can
+falsify one without touching its file. Worth remembering when a review only re-runs the
+current task's boxes.
+
+**Reproduce.** Register any cron job alongside the bot, call `bot.stop()`, and watch the
+process never exit.
+
+**Suggested fix (verified).** Keep the task handle and destroy it on shutdown. With
+`await task.destroy()` before `bot.stop()`, the same probe exits in 0.2s with code 0.
+
+```ts
+// scheduler.ts — return the handle so the caller can shut it down.
+export type ScheduleResult =
+  | { started: true; reason: string; stop: () => Promise<void> }
+  | { started: false; reason: string };
+```
+
+```ts
+// index.ts — inside the signal handler, before bot.stop().
+if (schedule.started) await schedule.stop();
+```
+
+node-cron v4's task also exposes `unref()`, which would let the process exit without an
+explicit stop. Destroying is preferable: it is explicit, and it does not depend on nothing
+else holding the loop open.
+
+**Re-verify T2's Ctrl+C box after fixing** — it is the box this broke.

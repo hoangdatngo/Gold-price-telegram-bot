@@ -12,15 +12,29 @@ import type { Config } from "./config.ts";
  * @see PRD.md FR-9, FR-10, FR-11
  */
 
+/**
+ * A registered job. node-cron's timer keeps the event loop alive, so the handle has to
+ * come back to the caller — see `ScheduleResult.stop` and BUG-018.
+ */
+export type ScheduledJob = { destroy: () => void | Promise<void> };
+
 /** The slice of node-cron used here, injectable so tests need no real timers. */
 export type ScheduleFn = (
   expression: string,
   task: () => void | Promise<void>,
   options?: { timezone?: string },
-) => unknown;
+) => ScheduledJob;
 
-/** Whether a job was registered, and if not, why. Returned so callers can log it. */
-export type ScheduleResult = { started: boolean; reason: string };
+/**
+ * Whether a job was registered, and if not, why. Returned so callers can log it.
+ *
+ * When one *was* registered, `stop` must be called on shutdown. BUG-018: node-cron's
+ * timer holds the event loop open, so without it `bot.stop()` resolves and the process
+ * simply never exits — Ctrl+C appears to hang.
+ */
+export type ScheduleResult =
+  | { started: true; reason: string; stop: () => Promise<void> }
+  | { started: false; reason: string };
 
 /**
  * Register the daily push, if it is both wanted and possible.
@@ -51,7 +65,7 @@ export function startScheduledPush(
     };
   }
 
-  scheduleFn(
+  const job = scheduleFn(
     config.scheduleCron,
     async () => {
       try {
@@ -68,5 +82,8 @@ export function startScheduledPush(
   return {
     started: true,
     reason: `push scheduled: ${config.scheduleCron} (${config.timezone})`,
+    stop: async () => {
+      await job.destroy();
+    },
   };
 }

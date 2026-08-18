@@ -107,9 +107,12 @@ else console.warn(`[schedule] ${schedule.reason}`);
 
 /** Stop polling on Ctrl+C so the process exits cleanly instead of being killed. */
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => {
+  process.once(signal, async () => {
     console.log(`\n[${signal}] stopping…`);
-    void bot.stop();
+    // BUG-018: node-cron's timer keeps the event loop alive, so the job must be
+    // destroyed too — otherwise bot.stop() resolves and the process never exits.
+    if (schedule.started) await schedule.stop();
+    await bot.stop();
   });
 }
 
