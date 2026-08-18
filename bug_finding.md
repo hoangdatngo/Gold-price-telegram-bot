@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 0 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 0 Minor · 2 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -12,6 +12,7 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
+| BUG-029 | Nit | T12 | "not updated today" is ambiguous in `/gap`, where no Vietnam section explains it | 2026-08-18 |
 | BUG-027 | Nit | T10 | `FxRate.asOf` is captured with fallback logic and tests, but nothing reads it | 2026-08-18 |
 
 ## Resolved
@@ -1276,3 +1277,64 @@ mutant warns. Assert silence for that case, and the mutant dies.
 Cheaper alternative, if the fixture feels contrived: assert the warning text names the buy
 side, which it already does (`buy-side gap ...`). That pins the intent in the message rather
 than in the arithmetic, and would need updating if the guard were ever legitimately re-pointed.
+
+---
+
+### BUG-029 · "not updated today" is ambiguous in `/gap`
+
+- **Severity:** Nit
+- **Status:** Open
+- **Task:** T12 · Label a stale gap
+- **Requirement:** FR-33, FR-26
+- **File:** `src/format.ts` — `gapBlock`, and `PRD.md` §5 / FR-33 wording
+
+**Expected.** A warning should say what is wrong without the reader needing context that may not
+be on screen.
+
+**Actual.** The wording was chosen to match the Vietnam section, which works well in `/price`
+because the identical phrase appears two lines above, attached to PNJ's timestamp — the reader
+sees the same words twice and connects them to one fact. That was the deliberate trade-off.
+
+`/gap` renders the same block **without** the Vietnam section, and the phrase loses its referent:
+
+```
+🥇 Gold Price
+
+📊 Vietnam vs World — SJC sell
++3.381.450 ₫   (+2.40%)  ⚠️ not updated today
+💵 USD 26.380 (Vietcombank)
+
+🕐 18/08/2026 21:18 (GMT+7)
+```
+
+Nothing on screen says *what* was not updated. The most available reading is the wrong one —
+that the gap itself is stale — which is contradicted by the current timestamp directly beneath
+it. The gap was in fact computed seconds ago from a live world price and a live exchange rate;
+the only old input is PNJ's quote, and it is not named.
+
+No wrong number is shown, and `/price` reads correctly, which is why this is a Nit.
+
+This is a specification oversight rather than an implementation deviation: FR-33 says the gap
+carries *"the same `⚠️ not updated today` notice the Vietnam section uses"*, and the code does
+exactly that. The wording was chosen against a `/price` preview; `/gap` was not part of that
+comparison.
+
+**Reproduce.**
+
+    node --input-type=module -e "
+    import { formatGapMessage } from './src/format.ts';
+    console.log(formatGapMessage({
+      world:{price:4384.7,changePct:-0.57,source:'gold-api',asOf:new Date()},
+      vietnam:{buy:141300000,sell:144300000,label:'x',branch:'hochiminh',
+               updatedAt:new Date('2026-08-16T02:59:20Z'),isStale:true},
+      fx:{rate:26380,source:'vcb-sell',asOf:new Date()},
+    },{timezone:'Asia/Ho_Chi_Minh'}));"
+
+**Suggested fix.** Name the subject in the gap's copy — `⚠️ VN price not updated today` — and
+use it in both messages. It stays close enough to the Vietnam section's wording to still read as
+one fact in `/price`, while standing on its own in `/gap`. Three words, one string, and FR-33
+updated to match.
+
+The alternative — different wording per message — is worse: it doubles the strings to keep in
+step for no gain, and the owner's reason for matching the Vietnam section was precisely that one
+fact should not look like two problems.
