@@ -1,30 +1,38 @@
 import { Bot, GrammyError } from "grammy";
 import { loadConfig } from "./config.ts";
+import { formatMessage, getSnapshot } from "./format.ts";
+import { priceKeyboard, REFRESH_CALLBACK } from "./keyboard.ts";
+import { COMMAND_LIST, UNKNOWN_INPUT, WELCOME } from "./messages.ts";
 
 /**
  * Entry point. The only file that touches the grammY `Bot`
- * (TECHNICAL_GUIDELINES.md §3.2).
- *
- * T2 is the walking skeleton: real Telegram transport, placeholder data. `/price`
- * returns a stub until T6 wires it to the live sources, so that a wrong price later
- * can never be confused with a broken connection now.
+ * (TECHNICAL_GUIDELINES.md §3.2), and deliberately thin: replies live in `messages.ts`,
+ * composition in `format.ts`, the keyboard in `keyboard.ts`.
  */
 
 const config = loadConfig();
 const bot = new Bot(config.telegramBotToken);
 
-/** Shown by /start and /help so the two never drift apart. */
-const COMMAND_LIST = ["/price — current gold price", "/help — show this list"].join("\n");
+/** The price message, rendered in the configured zone. Shared by `/price` and refresh. */
+async function priceMessage(): Promise<string> {
+  const snapshot = await getSnapshot({ timezone: config.timezone });
+  return formatMessage(snapshot, { timezone: config.timezone });
+}
+
+/** True only for Telegram's "nothing changed" complaint on an edit (FR-8). */
+function isNotModified(err: unknown): boolean {
+  return err instanceof GrammyError && err.description.includes("message is not modified");
+}
 
 /**
  * FR-1. The welcome, plus the chat id logged to the console.
  *
- * Logging the id is the only way to discover it: Telegram never shows it in the
- * client, and CHAT_ID is required for the scheduled push in T7.
+ * Logging the id is the only way to discover it: Telegram never shows it in the client,
+ * and `CHAT_ID` is required for the scheduled push in T7.
  */
 bot.command("start", async (ctx) => {
   console.log(`[chat id] ${ctx.chat.id}  — copy this into .env as CHAT_ID`);
-  await ctx.reply(["Gold price bot.", "", COMMAND_LIST].join("\n"));
+  await ctx.reply(WELCOME);
 });
 
 /** FR-3. */
@@ -32,9 +40,33 @@ bot.command("help", async (ctx) => {
   await ctx.reply(COMMAND_LIST);
 });
 
-/** Placeholder until T6. Deliberately not wired to any source yet. */
+/** FR-2. Live prices plus the tap-through chart and refresh buttons. */
 bot.command("price", async (ctx) => {
-  await ctx.reply("Price data coming soon.");
+  await ctx.reply(await priceMessage(), {
+    parse_mode: "HTML",
+    reply_markup: priceKeyboard(),
+  });
+});
+
+/**
+ * FR-6. Re-fetch and edit in place, keeping the keyboard.
+ *
+ * FR-8: a price that has not moved makes Telegram reject the edit as "message is not
+ * modified". That is a no-op, not a failure, so it alone is swallowed — anything else
+ * still reaches `bot.catch`. FR-7: the spinner is cleared either way, which is why
+ * `answerCallbackQuery` sits in `finally`.
+ */
+bot.callbackQuery(REFRESH_CALLBACK, async (ctx) => {
+  try {
+    await ctx.editMessageText(await priceMessage(), {
+      parse_mode: "HTML",
+      reply_markup: priceKeyboard(),
+    });
+  } catch (err) {
+    if (!isNotModified(err)) throw err;
+  } finally {
+    await ctx.answerCallbackQuery();
+  }
 });
 
 /**
@@ -43,12 +75,12 @@ bot.command("price", async (ctx) => {
  * Registered last so it only sees messages no command handler claimed.
  */
 bot.on("message:text", async (ctx) => {
-  await ctx.reply("Unknown command. Send /help to see what I can do.");
+  await ctx.reply(UNKNOWN_INPUT);
 });
 
 /**
- * FR-23. A transient failure — a network blip, a Telegram 5xx — must log and let
- * the process keep polling rather than take the bot down.
+ * FR-23. A transient failure — a network blip, a Telegram 5xx — must log and let the
+ * process keep polling rather than take the bot down.
  */
 bot.catch((err) => {
   console.error(`[error] update ${err.ctx.update.update_id}:`, err.error);

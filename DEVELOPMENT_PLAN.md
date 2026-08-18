@@ -11,7 +11,7 @@
 ### Overall progress
 
 ```
-████████████░░░░░░░░  64%   93/144
+███████████████░░░░░  75%   108/144
 ```
 
 | Phase | Progress | Done |
@@ -19,7 +19,7 @@
 | 0 · Foundation | `██████████` | 29/29 |
 | 1 · Walking skeleton | `██████████` | 14/14 |
 | 2 · Data layer | `██████████` | 30/30 |
-| 3 · Presentation | `█████░░░░░` | 20/35 |
+| 3 · Presentation | `██████████` | 35/35 |
 | 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
 | 5 · Hardening | `░░░░░░░░░░` | 0/24 |
 
@@ -316,31 +316,31 @@ The largest task, and where the TypeScript choice earns its keep. The nullable m
 **~1.5 h** · depends on: T2, T5
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/15
+████████████████████  100%   15/15
 ```
 
 **Milestone: the actual product.** Real prices, real button, real refresh.
 
 **Build**
 
-- [ ] `src/keyboard.ts` — `📈 View on TradingView` URL button → `https://www.tradingview.com/symbols/XAUUSD/` (**FR-5**)
-- [ ] `🔄 Refresh` callback button, data `"refresh"` (**FR-6**)
-- [ ] `/price` now calls `getSnapshot()` + `formatMessage()` + keyboard (**FR-2**)
-- [ ] `callbackQuery("refresh")` — re-fetch, `editMessageText`, keep the keyboard
-- [ ] `answerCallbackQuery()` always, so the spinner clears (**FR-7**)
-- [ ] Catch **only** `message is not modified` and treat it as success (**FR-8**). No blanket catch
-- [ ] **BUG-009** — extract `COMMAND_LIST` and the reply strings into a testable module so `index.ts` stays thin wiring, and cover them with tests
+- [x] `src/keyboard.ts` — `📈 View on TradingView` URL button → `https://www.tradingview.com/symbols/XAUUSD/` (**FR-5**)
+- [x] `🔄 Refresh` callback button, data `"refresh"` (**FR-6**)
+- [x] `/price` now calls `getSnapshot()` + `formatMessage()` + keyboard (**FR-2**)
+- [x] `callbackQuery("refresh")` — re-fetch, `editMessageText`, keep the keyboard
+- [x] `answerCallbackQuery()` always, so the spinner clears (**FR-7**)
+- [x] Catch **only** `message is not modified` and treat it as success (**FR-8**). No blanket catch
+- [x] **BUG-009** — extract `COMMAND_LIST` and the reply strings into a testable module so `index.ts` stays thin wiring, and cover them with tests
 
 **Verify** — manual, on a device
 
-- [ ] `/price` shows a plausible USD spot price **and** VND in the hundred-millions. **If VND reads `14.420 ₫`, Trap 1 regressed** (**AC-4**)
-- [ ] Tapping *View on TradingView* opens the XAU/USD chart (**AC-5**)
-- [ ] Tapping *Refresh* updates in place, no error toast, spinner clears (**AC-6**)
-- [ ] Tap *Refresh* twice quickly with an unchanged price → still no error (**FR-8**)
-- [ ] Vietnam section names PNJ and the branch (**AC-11**)
-- [ ] Vietnam timestamp equals the raw `updateDate` — cross-check against `/gold-bot-check` (**AC-12**)
-- [ ] If it's a weekend, the `⚠️ not updated today` flag shows (**AC-13**)
-- [ ] `npm run check` green
+- [x] `/price` shows a plausible USD spot price **and** VND in the hundred-millions. **If VND reads `14.420 ₫`, Trap 1 regressed** (**AC-4**)
+- [x] Tapping *View on TradingView* opens the XAU/USD chart (**AC-5**)
+- [x] Tapping *Refresh* updates in place, no error toast, spinner clears (**AC-6**)
+- [x] Tap *Refresh* twice quickly with an unchanged price → still no error (**FR-8**)
+- [x] Vietnam section names PNJ and the branch (**AC-11**)
+- [x] Vietnam timestamp equals the raw `updateDate` — cross-check against `/gold-bot-check` (**AC-12**)
+- [x] If it's a weekend, the `⚠️ not updated today` flag shows (**AC-13**)
+- [x] `npm run check` green
 
 **Commit:** `feat: wire /price to live data with tradingview and refresh buttons`
 
@@ -484,8 +484,8 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T3 | World source | `████████████████████` | 14/14 | ~1.5 h |
 | T4 | Vietnam source ⚠️ | `████████████████████` | 16/16 | ~1.5 h |
 | T5 | Format + degradation | `████████████████████` | 20/20 | ~2 h |
-| T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/15 | ~1.5 h |
+| T6 | Wire it up 🎯 | `████████████████████` | 15/15 | ~1.5 h |
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `████████████░░░░░░░░` | **93/144** | **~12 h** |
+| | **Total** | `███████████████░░░░░` | **108/144** | **~12 h** |
