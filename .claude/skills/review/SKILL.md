@@ -86,7 +86,11 @@ to log it to the local console, so that line is correct and must not be flagged.
 
 ## Step 5 — Manual tests
 
-Automated checks can't tap a button. When the task has device-level behaviour:
+**When invoked automatically by `/executing`, skip this step.** That run has just walked
+the user through the same checklist; asking them to tap through Telegram twice in one
+session buys nothing. Record what `/executing` confirmed and move on.
+
+Otherwise: automated checks can't tap a button. When the task has device-level behaviour:
 
 1. Present a numbered checklist: what to do, and what a pass looks like
 2. **Stop and wait.** Do not guess outcomes, do not proceed

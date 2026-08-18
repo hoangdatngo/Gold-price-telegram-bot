@@ -1,6 +1,6 @@
 ---
 name: executing
-description: Implement one task from DEVELOPMENT_PLAN.md (T0–T9) for the gold price Telegram bot, then verify it, tick its checkboxes, update the progress bars, and commit. Use when asked to execute, implement, build, work on, continue, or pick up the next task or a named one like T3 — or when asked to keep going with the bot after a completed task.
+description: Implement one task from DEVELOPMENT_PLAN.md (T0–T9) for the gold price Telegram bot, then verify it, tick its checkboxes, update the progress bars, commit, and then automatically review what was just written. Use when asked to execute, implement, build, work on, continue, or pick up the next task or a named one like T3 — or when asked to keep going with the bot after a completed task.
 ---
 
 # Execute one development plan task
@@ -122,16 +122,51 @@ Include `DEVELOPMENT_PLAN.md` in the commit; the progress update belongs with th
 
 Confirm `.env` is not staged. Check the diff for tokens or chat ids before committing (**FR-25**).
 
-## Step 8 — Report
+## Step 8 — Review, automatically
 
-Tell the user, briefly:
+**Once the commit lands, review the task you just finished. Every time, without being asked.**
 
-- Which task, and that it's complete
+Invoke the `review` skill for the task you completed — `/review T3`. If the Skill tool does
+not list it (a project skill added since the session started), follow
+`.claude/skills/review/SKILL.md` directly instead. Say which task you are reviewing before
+you begin.
+
+Three adjustments, because this review follows immediately from your own work:
+
+- **Skip review Step 5.** Do not walk the user through the device checklist a second time
+  in the same session. Record what Step 5 of *this* skill already confirmed, and treat a
+  step the user reported as verified.
+- **Fix nothing.** Review documents; that rule holds hardest when reviewing yourself. A pass
+  that writes, grades and repairs its own code grades generously.
+- **Review adversarially.** You wrote it, so you are the reader most likely to skim it.
+  Actively try to break it, and probe the seams *between* guards that each look well tested
+  on their own — that is where BUG-011 lived, invisible to per-guard mutation testing.
+
+### When the review finds something
+
+Log it to `bug_finding.md`, summarise by severity, and **stop.** The user decides whether to
+fix now, fold it into a later task, or accept it.
+
+Do not fix, do not revert the commit, and do not start the next task. A Blocker or Major
+finding goes at the top of your report, stated plainly as unfixed and on `main`.
+
+### When it finds nothing
+
+Say so plainly. Do not invent a Nit to look thorough — that wastes attention and devalues
+real findings.
+
+---
+
+## Step 9 — Report
+
+One report covering both the build and the review. Tell the user, briefly:
+
+- Which task, and that it is complete
 - What was built, in a sentence or two
 - Verification actually run, and its result
+- **Review outcome** — findings by severity with ids, or plainly that there were none
 - Current progress, e.g. `T0 ✓ · 14/136 overall`
 - What the next task is — but **do not start it**
-
 ---
 
 ## Task landmines
@@ -150,6 +185,7 @@ Tell the user, briefly:
 
 ## Never
 
+- Skip the Step 8 review, or fix what it finds without asking
 - Tick a box you didn't verify
 - Start the next task in the same run
 - Add a runtime dependency without an agreed PRD §13 entry
