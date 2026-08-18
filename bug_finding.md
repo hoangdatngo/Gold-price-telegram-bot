@@ -21,6 +21,8 @@
 | BUG-001 | Minor | T0 → T1 | `CHAT_ID=` parsed as `""`, not `undefined` | 2026-08-18 |
 | BUG-002 | Minor | T0 → T1 | Committed `.mjs` files were outside lint coverage | 2026-08-18 |
 | BUG-003 | Minor | T0 → T1 | Nothing owned deleting `src/smoke.test.ts` | 2026-08-18 |
+| BUG-005 | Minor | T1 | `SCHEDULE_ENABLED` typo silently disabled the push | 2026-08-18 |
+| BUG-006 | Minor | T1 | No test guarded the returned `telegramBotToken` | 2026-08-18 |
 
 ---
 
@@ -142,4 +144,99 @@ shell scripts, deploying to Linux. If addressed, a single line suffices:
 
 ```gitattributes
 * text=auto eol=lf
+```
+
+---
+
+### BUG-005 · A `SCHEDULE_ENABLED` typo silently disables the push
+
+- **Severity:** Minor — but it fails in the unsafe direction
+- **Status:** Fixed in a follow-up to T1
+- **Task:** T1
+- **Requirement:** FR-9, FR-11
+- **File:** `src/config.ts:50` (`flag`), `.env.example:14`
+
+**Expected.** `loadConfig` validates strictly and fails loudly. An invalid `TIMEZONE`
+throws; an invalid `SCHEDULE_CRON` throws. A misconfigured `SCHEDULE_ENABLED` should be
+treated the same way, or at minimum accept the conventional set of values.
+
+**Actual.** `flag()` treats anything outside `true|1|yes` as `false`, with no error and
+no warning. The values that matter:
+
+| Input | Result | Problem |
+|---|---|---|
+| `ture` (typo) | `false` | Push silently off. No message anywhere |
+| `on` | `false` | Surprising — `yes` is accepted but `on` is not |
+| `maybe`, `$%^` | `false` | Garbage accepted as a valid "off" |
+
+This is the one variable controlling whether the bot's main unattended feature runs, and
+a single-character typo disables it in silence. The failure mode is *silent-off*, which
+is the worst direction: nothing appears broken, the push simply never arrives, and the
+first symptom is a missing message the next morning with nothing in the logs.
+
+It also contradicts the module's own philosophy — the cron and timezone are validated
+precisely so a bad value can't "surface much later as a push that silently never fires",
+which is exactly what this does.
+
+**Reproduce.**
+
+```bash
+node -e "import('./src/config.ts').then(({loadConfig}) =>
+  console.log(loadConfig({ TELEGRAM_BOT_TOKEN: '1:abc', SCHEDULE_ENABLED: 'ture' }).scheduleEnabled))"
+# prints: false     expected: throw, or at least a warning
+```
+
+**Suggested fix.** Make `flag` explicit and strict, consistent with the other validators:
+
+```ts
+const TRUE = new Set(["true", "1", "yes", "on"]);
+const FALSE = new Set(["false", "0", "no", "off"]);
+
+function flag(raw: string | undefined, fallback: boolean, name: string): boolean {
+  const value = optional(raw)?.toLowerCase();
+  if (value === null || value === undefined) return fallback;
+  if (TRUE.has(value)) return true;
+  if (FALSE.has(value)) return false;
+  throw new Error(`${name} must be one of true/false/yes/no/on/off/1/0, got: ${value}`);
+}
+```
+
+Add tests for `on`/`off` and for an unrecognised value throwing, and list the accepted
+values in `.env.example`.
+
+---
+
+### BUG-006 · No test guards the returned bot token
+
+- **Severity:** Minor (test coverage)
+- **Status:** Fixed in a follow-up to T1
+- **Task:** T1
+- **Requirement:** FR-24
+- **File:** `src/config.test.ts`
+
+**Expected.** The most important value `loadConfig` produces is the token every Telegram
+call depends on. Something should assert it comes back intact.
+
+**Actual.** No test reads `config.telegramBotToken`. The suite covers the *absence* of a
+token thoroughly — missing, blank — but never checks the value on the happy path.
+
+Confirmed by mutation: corrupting the returned token still passes the entire suite.
+
+```
+telegramBotToken: `CORRUPTED-${telegramBotToken}`
+→ ℹ tests 12  ℹ pass 12  ℹ fail 0
+```
+
+A trimming or slicing mistake here would reach production and surface as a 401 from
+Telegram, with `config.ts` looking correct in review because its tests are green.
+
+**Reproduce.** Apply the mutation above to `src/config.ts:97` and run `npm test`; all 12
+tests pass.
+
+**Suggested fix.** One assertion:
+
+```ts
+test("returns the token, trimmed", () => {
+  assert.equal(loadConfig({ TELEGRAM_BOT_TOKEN: " 123:abc " }).telegramBotToken, "123:abc");
+});
 ```

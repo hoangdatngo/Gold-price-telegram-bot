@@ -81,3 +81,30 @@ test("the returned config is frozen", () => {
     (config as { timezone: string }).timezone = "UTC";
   }, TypeError);
 });
+
+test("accepts the full set of boolean spellings", () => {
+  const enabled = (value: string) =>
+    loadConfig({ ...VALID, SCHEDULE_ENABLED: value }).scheduleEnabled;
+  for (const truthy of ["true", "1", "yes", "on", "TRUE", "On"]) {
+    assert.equal(enabled(truthy), true, `${truthy} should parse as true`);
+  }
+  for (const falsy of ["false", "0", "no", "off", "FALSE", "Off"]) {
+    assert.equal(enabled(falsy), false, `${falsy} should parse as false`);
+  }
+});
+
+test("throws on an unrecognised SCHEDULE_ENABLED rather than defaulting to false", () => {
+  // BUG-005. A typo previously read as false and silently disabled the push — the worst
+  // failure direction, because nothing looks broken until 09:00 comes and goes.
+  assert.throws(
+    () => loadConfig({ ...VALID, SCHEDULE_ENABLED: "ture" }),
+    (err: Error) => err.message.includes("SCHEDULE_ENABLED") && err.message.includes("ture"),
+  );
+  assert.throws(() => loadConfig({ ...VALID, SCHEDULE_ENABLED: "maybe" }), /SCHEDULE_ENABLED/);
+});
+
+test("returns the token, trimmed", () => {
+  // BUG-006. Nothing previously asserted the happy-path token value, so a change that
+  // corrupted it passed the entire suite.
+  assert.equal(loadConfig({ TELEGRAM_BOT_TOKEN: " 123:abc " }).telegramBotToken, "123:abc");
+});

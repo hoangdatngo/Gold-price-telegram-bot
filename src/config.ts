@@ -17,6 +17,10 @@ const DEFAULTS = {
   timezone: "Asia/Ho_Chi_Minh",
 } as const;
 
+/** Values accepted for a boolean variable. Anything else is a configuration error. */
+const TRUE_VALUES = new Set(["true", "1", "yes", "on"]);
+const FALSE_VALUES = new Set(["false", "0", "no", "off"]);
+
 export type Config = {
   /** Bot token from @BotFather. The only variable whose absence is fatal (FR-24). */
   telegramBotToken: string;
@@ -46,12 +50,23 @@ function optional(raw: string | undefined): string | null {
   return trimmed ? trimmed : null;
 }
 
-/** Parse a boolean flag, falling back to `fallback` when the variable is absent. */
-function flag(raw: string | undefined, fallback: boolean): boolean {
+/**
+ * Parse a boolean variable, falling back to `fallback` when it is absent.
+ *
+ * BUG-005: an unrecognised value throws rather than silently reading as false. A typo
+ * in SCHEDULE_ENABLED would otherwise disable the scheduled push in silence — exactly
+ * the "surfaces much later as a push that never fires" failure that the cron and
+ * timezone checks exist to prevent.
+ */
+function flag(raw: string | undefined, fallback: boolean, name: string): boolean {
   const value = optional(raw);
   if (value === null) return fallback;
+
   const normalised = value.toLowerCase();
-  return normalised === "true" || normalised === "1" || normalised === "yes";
+  if (TRUE_VALUES.has(normalised)) return true;
+  if (FALSE_VALUES.has(normalised)) return false;
+
+  throw new Error(`${name} must be one of true/false/yes/no/on/off/1/0, got: ${value}`);
 }
 
 /** True when the runtime recognises `zone` as an IANA timezone. */
@@ -69,8 +84,8 @@ function isValidTimezone(zone: string): boolean {
  * Read, validate and freeze the configuration.
  *
  * Fails fast only on a missing token (FR-24); every other problem is a hard error
- * too, because a malformed cron or timezone would otherwise surface much later as
- * a push that silently never fires.
+ * too, because a malformed cron, timezone or boolean would otherwise surface much
+ * later as a push that silently never fires.
  *
  * @param env Variable source. Defaults to `process.env`; tests pass a fixture.
  * @throws Error naming the offending variable.
@@ -96,7 +111,7 @@ export function loadConfig(env: Env = process.env): Readonly<Config> {
   return Object.freeze({
     telegramBotToken,
     chatId: optional(env.CHAT_ID),
-    scheduleEnabled: flag(env.SCHEDULE_ENABLED, DEFAULTS.scheduleEnabled),
+    scheduleEnabled: flag(env.SCHEDULE_ENABLED, DEFAULTS.scheduleEnabled, "SCHEDULE_ENABLED"),
     scheduleCron,
     timezone,
   });
