@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 2 Major · 1 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -12,8 +12,6 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
-| BUG-024 | Major | T10 | `gapKeyboard` is untested; reusing the price callback id keeps the suite green | 2026-08-18 |
-| BUG-025 | Major | T10 | "buy-side guard fires" ticked, but only the metric is tested, not the warning | 2026-08-18 |
 | BUG-026 | Minor | T10 | The gap section carries no timestamp or staleness caveat, unlike every other section | 2026-08-18 |
 | BUG-027 | Nit | T10 | `FxRate.asOf` is captured with fallback logic and tests, but nothing reads it | 2026-08-18 |
 
@@ -21,6 +19,8 @@
 
 | ID | Sev | Task | Summary | Fixed |
 |---|---|---|---|---|
+| BUG-024 | Major | T10 → T11 | `gapKeyboard` untested; covered, and the collapse now fails 2 tests | 2026-08-18 |
+| BUG-025 | Major | T10 → T11 | FR-32 warning untested; now asserted to fire and to stay silent | 2026-08-18 |
 | BUG-001 | Minor | T0 → T1 | `CHAT_ID=` parsed as `""`, not `undefined` | 2026-08-18 |
 | BUG-002 | Minor | T0 → T1 | Committed `.mjs` files were outside lint coverage | 2026-08-18 |
 | BUG-003 | Minor | T0 → T1 | Nothing owned deleting `src/smoke.test.ts` | 2026-08-18 |
@@ -1043,7 +1043,7 @@ later review does not re-raise it as new.
 ### BUG-024 · `gapKeyboard` is untested, and the mutation is user-visible
 
 - **Severity:** Major
-- **Status:** Open
+- **Status:** Fixed in T11
 - **Task:** T10 · The gap
 - **Requirement:** FR-26, FR-6
 - **File:** `src/keyboard.ts:30-38`, `src/keyboard.test.ts`
@@ -1077,7 +1077,7 @@ each keyboard carries the id its own handler is registered for, so the pairing c
 ### BUG-025 · "buy-side guard fires" is ticked, but only the metric is tested
 
 - **Severity:** Major
-- **Status:** Open
+- **Status:** Fixed in T11
 - **Task:** T10 · The gap
 - **Requirement:** FR-32
 - **File:** `src/gap.ts:74-80`, `src/gap.test.ts` — *"Yahoo's interbank rate visibly breaks the buy-side guard"*
@@ -1181,3 +1181,38 @@ a fallback path for a value nobody reads is maintenance cost with no return.
 earns its place and `parseUpdatedDate` becomes load-bearing. If not, drop both the field and the
 helper — Vietcombank's rate would then be stamped by nothing, which is honest, since we would
 not be showing a time.
+
+---
+
+### T11 closing notes on BUG-024 and BUG-025
+
+**Both fixed 2026-08-18** in `test: cover the gap keyboard and the buy-side warning`. Neither
+was a defect in shipped behaviour — the code was correct — but in both cases the mutation that
+would break it left the suite green, so nothing stopped it becoming wrong later.
+
+| Guard added | Mutation | Result |
+|---|---|---|
+| `gapKeyboard` covered; the two callback ids asserted distinct | `gapKeyboard` emits `REFRESH_CALLBACK` | **2 tests red** |
+| `console.warn` captured; asserted to fire on a wrong rate and stay silent on the right one | the `BUY_GAP_WARN_PCT` block deleted | **1 test red** |
+
+Both mutations were reverted and `git diff -- src/` confirmed clean; 139/139 green.
+
+**Correction — BUG-024's reproduction step was invalid.** It gave this command:
+
+    sed -i 's|.text("🔄 Refresh", GAP_REFRESH_CALLBACK);|...|' src/keyboard.ts
+
+That `sed` **never matches**. The pattern contains an emoji, which does not survive to the
+regex, so the command exits 0 having changed nothing. The "132/132 still green" evidence quoted
+in the original entry therefore came from a mutation that never happened.
+
+The finding itself was sound, because it rested on different evidence — `grep` confirming that
+neither `gapKeyboard` nor `GAP_REFRESH_CALLBACK` appeared in any test file. T11 re-ran the
+mutation properly, applying it with a node script keyed on `GAP_REFRESH_CALLBACK` alone, and
+confirmed the pre-T11 suite would indeed have stayed green. So the conclusion held; one of the
+two supporting facts did not.
+
+**The wider lesson, worth keeping.** A mutation test that silently fails to apply reports
+exactly the same thing as a test suite that cannot fail: everything green. The two are
+indistinguishable unless the mutation is verified to have landed. Any future mutation testing in
+this project should assert the file actually changed before drawing a conclusion — a `diff`
+check, or a script that throws when the replacement is a no-op, as T11's did.

@@ -5,13 +5,13 @@
 | **Status** | Complete |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
-| **Total** | 11 tasks · 171 checkpoints · ~14.5 hours |
+| **Total** | 12 tasks · 179 checkpoints · ~14.5 hours |
 | **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
 
 ### Overall progress
 
 ```
-████████████████████  100%   171/171
+████████████████████  100%   179/179
 ```
 
 | Phase | Progress | Done |
@@ -23,6 +23,7 @@
 | 4 · Scheduling | `██████████` | 12/12 |
 | 5 · Hardening | `██████████` | 24/24 |
 | 6 · Vietnam–world gap | `██████████` | 27/27 |
+| 7 · Coverage | `██████████` | 8/8 |
 
 ---
 
@@ -526,6 +527,41 @@ gap         = PNJ SJC sell − theoretical
 
 ---
 
+# Phase 7 — Coverage
+
+## T11 · Close the T10 coverage gaps
+
+**~30 min** · depends on: T10 · absorbs **BUG-024**, **BUG-025**
+
+```
+████████████████████  100%   8/8
+```
+
+Both findings are the same shape: a green suite hiding a real defect. Neither is a bug in the
+shipped behaviour — the code is correct today — but nothing stops it becoming wrong tomorrow,
+and in both cases the mutation that breaks it leaves 132/132 passing.
+
+**Out of scope:** BUG-026 and BUG-027. They are a design decision about labelling the gap, not
+a coverage gap, and need the owner's call on the PRD first.
+
+**Build**
+
+- [x] **BUG-024** — cover `gapKeyboard` in `src/keyboard.test.ts`: the TradingView button, a fresh instance per call, and its callback data
+- [x] **BUG-024** — assert `GAP_REFRESH_CALLBACK !== REFRESH_CALLBACK`, the property whose loss silently turns a `/gap` refresh into a price message
+- [x] **BUG-025** — assert the FR-32 buy-side warning **fires** for a wrong rate, capturing `console.warn` and restoring it in a `finally`
+- [x] **BUG-025** — assert it **stays silent** at the correct rate. A guard that always warns is noise, and would be ignored exactly when it mattered
+
+**Verify**
+
+- [x] Mutation: point `gapKeyboard` at `REFRESH_CALLBACK` → the new test goes red. Restore
+- [x] Mutation: delete the `BUY_GAP_WARN_PCT` block from `computeGap` → the new test goes red. Restore
+- [x] `git diff` clean of both mutations afterwards
+- [x] `npm run check` green
+
+**Commit:** `test: cover the gap keyboard and the buy-side warning`
+
+---
+
 ## Coverage matrix
 
 Every requirement maps to the task that delivers it. Nothing orphaned.
@@ -576,5 +612,6 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
 | T8 | Degradation hardening | `████████████████████` | 10/10 | ~1 h |
 | T9 | README + sweep | `████████████████████` | 14/14 | ~1 h |
+| T11 | Close T10 coverage gaps | `████████████████████` | 8/8 | ~30 min |
 | T10 | Vietnam–world gap ⚠️ | `████████████████████` | 27/27 | ~2.5 h |
-| | **Total** | `████████████████████` | **171/171** | **~14.5 h** |
+| | **Total** | `████████████████████` | **179/179** | **~14.5 h** |

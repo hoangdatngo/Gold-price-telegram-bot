@@ -72,6 +72,55 @@ test("Yahoo's interbank rate visibly breaks the buy-side guard", () => {
   assert.ok(Math.abs(g.buyGapPct) > 0.5, `expected the guard to notice, got ${g.buyGapPct}%`);
 });
 
+/**
+ * Run `body` with `console.warn` captured, returning what it logged.
+ *
+ * BUG-025: asserting the buy-side *metric* moves is not the same as asserting the guard
+ * *fires*. Without this, deleting the entire warning block left the suite green — the half
+ * of FR-32 that makes a wrong rate noticeable had no coverage at all.
+ */
+function captureWarnings(body: () => void): string[] {
+  const original = console.warn;
+  const lines: string[] = [];
+  console.warn = (...args: unknown[]) => {
+    lines.push(args.map(String).join(" "));
+  };
+  try {
+    body();
+  } finally {
+    console.warn = original;
+  }
+  return lines;
+}
+
+test("the buy-side guard warns when the rate is wrong", () => {
+  // FR-32. A rate far enough off to move the buy side well outside parity.
+  const warnings = captureWarnings(() => {
+    computeGap(world(), vietnam(), fx({ rate: 24_000 }));
+  });
+  assert.equal(warnings.length, 1, `expected one warning, got ${JSON.stringify(warnings)}`);
+  assert.match(warnings[0] ?? "", /buy-side gap/);
+  // The message must name the rate, since that is the first thing to check.
+  assert.match(warnings[0] ?? "", /24000/);
+});
+
+test("the buy-side guard stays silent at the correct rate", () => {
+  // Just as important as firing: a guard that always warns is noise, and would be ignored
+  // exactly when it mattered.
+  const warnings = captureWarnings(() => {
+    computeGap(world(), vietnam(), fx());
+  });
+  assert.deepEqual(warnings, []);
+});
+
+test("no warning is emitted when the gap cannot be computed", () => {
+  // A missing input is a normal degradation path (FR-31), not a suspect rate.
+  const warnings = captureWarnings(() => {
+    computeGap(world(), null, fx({ rate: 24_000 }));
+  });
+  assert.deepEqual(warnings, []);
+});
+
 test("the unit conversion is per lượng, not per ounce", () => {
   // Guards the ÷ 0.82945. Dropping it would put the theoretical price ~17% low, which is
   // still a plausible-looking number of VND.
