@@ -5,18 +5,18 @@
 | **Status** | Ready to execute |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
-| **Total** | 10 tasks · 136 checkpoints · ~12 hours |
+| **Total** | 10 tasks · 142 checkpoints · ~12 hours |
 | **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
 
 ### Overall progress
 
 ```
-██░░░░░░░░░░░░░░░░░░  10%   14/136
+█░░░░░░░░░░░░░░░░░░░  9%   14/142
 ```
 
 | Phase | Progress | Done |
 |---|---|---|
-| 0 · Foundation | `██████░░░░` | 14/23 |
+| 0 · Foundation | `████░░░░░░` | 14/29 |
 | 1 · Walking skeleton | `░░░░░░░░░░` | 0/14 |
 | 2 · Data layer | `░░░░░░░░░░` | 0/30 |
 | 3 · Presentation | `░░░░░░░░░░` | 0/34 |
@@ -122,10 +122,10 @@ Get an empty but fully wired project where the quality gate runs green, before a
 
 ## T1 · Config and domain types
 
-**~45 min** · depends on: T0
+**~1 h** · depends on: T0 · absorbs **BUG-001**, **BUG-002**, **BUG-003**
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/9
+░░░░░░░░░░░░░░░░░░░░  0%   0/15
 ```
 
 The two leaf modules everything else imports. Getting the types right here is what makes the compiler enforce the degradation rules later, so don't rush the nullability.
@@ -134,16 +134,22 @@ The two leaf modules everything else imports. Getting the types right here is wh
 
 - [ ] `src/types.ts` — `WorldPrice`, `VietnamPrice`, `PriceSnapshot` from guidelines §4, keeping the doc comments that cite FR ids
 - [ ] `src/config.ts` — reads `process.env` **once**, exports a typed frozen `Config`; defaults live here, not at call sites; validates token presence (**FR-24**), IANA timezone, and cron expression; `chatId` is `string | null` because absent is legal (**FR-11**)
+- [ ] **BUG-001** — normalise `CHAT_ID` explicitly. `--env-file` parses a bare `CHAT_ID=` as `""`, so `process.env.CHAT_ID ?? null` yields `""`, not `null`. Use `const raw = process.env.CHAT_ID?.trim(); const chatId = raw ? raw : null;`
 - [ ] `src/config.test.ts`
+- [ ] **BUG-003** — delete `src/smoke.test.ts`, superseded by these real tests
+- [ ] **BUG-002** — widen `"lint"` to `biome check src scripts`, then `npm run lint:fix` to clear the 3 pre-existing violations in `scripts/update-progress.mjs`
 
 **Out of scope:** anything that *reads* config. Just the module.
 
 **Verify**
 
 - [ ] Test: missing token throws, and the message names the variable
-- [ ] Test: absent `CHAT_ID` yields `null` rather than throwing
+- [ ] Test: unset `CHAT_ID` yields `null` rather than throwing
+- [ ] Test: **empty-string** `CHAT_ID` also yields `null`, not `""` (**BUG-001** — this is the case that actually occurs, since `.env` ships with a bare `CHAT_ID=`)
 - [ ] Test: defaults applied when optional vars are unset
 - [ ] Test: an invalid timezone string is rejected
+- [ ] `npm run lint` now reports on `scripts/` too, and passes (**BUG-002**)
+- [ ] `src/smoke.test.ts` is gone and `npm test` still discovers the real tests (**BUG-003**)
 - [ ] Grep the diff — no token value in any log line (**FR-25**)
 - [ ] `npm run check` green
 
@@ -471,7 +477,7 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | | Task | Progress | Done | Est. |
 |---|---|---|---|---|
 | T0 | Scaffold | `████████████████████` | 14/14 | ~45 min |
-| T1 | Config + types | `░░░░░░░░░░░░░░░░░░░░` | 0/9 | ~45 min |
+| T1 | Config + types | `░░░░░░░░░░░░░░░░░░░░` | 0/15 | ~1 h |
 | T2 | Walking skeleton bot 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
 | T3 | World source | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
 | T4 | Vietnam source ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/16 | ~1.5 h |
@@ -480,4 +486,4 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/13 | ~1 h |
-| | **Total** | `██░░░░░░░░░░░░░░░░░░` | **14/136** | **~12 h** |
+| | **Total** | `█░░░░░░░░░░░░░░░░░░░` | **14/142** | **~12 h** |
