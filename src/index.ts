@@ -1,4 +1,4 @@
-import { Bot } from "grammy";
+import { Bot, GrammyError } from "grammy";
 import { loadConfig } from "./config.ts";
 
 /**
@@ -62,6 +62,28 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
-await bot.start({
-  onStart: (botInfo) => console.log(`Bot @${botInfo.username} is running. Ctrl+C to stop.`),
-});
+/**
+ * Messages for the two startup failures an operator will actually hit. Telegram already
+ * describes both accurately; the job here is to surface that instead of a stack trace.
+ */
+const STARTUP_ERRORS: Record<number, string> = {
+  401: "TELEGRAM_BOT_TOKEN was rejected by Telegram (401 Unauthorized). Check the value in .env, or get a fresh token from @BotFather.",
+  409: "Another instance is already polling this bot (409 Conflict). Stop it and try again — Telegram allows only one poller per token.",
+};
+
+/**
+ * BUG-007 / BUG-008: `bot.catch()` only sees errors thrown while handling an update.
+ * Failures in the polling loop reject this promise instead, so without a catch here an
+ * unhandled rejection kills the process with a raw stack trace — and for a 409 it is the
+ * *already running* instance that dies, which is the opposite of what anyone expects.
+ */
+try {
+  await bot.start({
+    onStart: (botInfo) => console.log(`Bot @${botInfo.username} is running. Ctrl+C to stop.`),
+  });
+} catch (err) {
+  const known = err instanceof GrammyError ? STARTUP_ERRORS[err.error_code] : undefined;
+  if (!known) throw err;
+  console.error(`\n${known}`);
+  process.exit(1);
+}

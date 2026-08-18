@@ -248,6 +248,11 @@ if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
 **Register `bot.catch()`** so a transient error logs and the process survives (FR-23).
 
+**`bot.catch()` covers update handling only.** Errors from the polling loop — a 401 from a bad
+token, a 409 when a second instance starts — reject `bot.start()` instead, and an unhandled
+rejection there kills the process with a raw stack trace. `bot.start()` needs its own
+`try/catch`; see `src/index.ts`.
+
 **Swallow exactly one Telegram error.** `message is not modified` on Refresh is a no-op, not a failure (FR-8). Do not blanket-catch other Telegram errors.
 
 ---

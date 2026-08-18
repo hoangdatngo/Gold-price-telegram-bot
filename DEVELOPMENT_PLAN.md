@@ -5,13 +5,13 @@
 | **Status** | Ready to execute |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
-| **Total** | 10 tasks · 143 checkpoints · ~12 hours |
+| **Total** | 10 tasks · 144 checkpoints · ~12 hours |
 | **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
 
 ### Overall progress
 
 ```
-██████░░░░░░░░░░░░░░  30%   43/143
+█████░░░░░░░░░░░░░░░  29%   43/144
 ```
 
 | Phase | Progress | Done |
@@ -19,7 +19,7 @@
 | 0 · Foundation | `██████████` | 29/29 |
 | 1 · Walking skeleton | `██████████` | 14/14 |
 | 2 · Data layer | `░░░░░░░░░░` | 0/30 |
-| 3 · Presentation | `░░░░░░░░░░` | 0/34 |
+| 3 · Presentation | `░░░░░░░░░░` | 0/35 |
 | 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
 | 5 · Hardening | `░░░░░░░░░░` | 0/24 |
 
@@ -316,7 +316,7 @@ The largest task, and where the TypeScript choice earns its keep. The nullable m
 **~1.5 h** · depends on: T2, T5
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/14
+░░░░░░░░░░░░░░░░░░░░  0%   0/15
 ```
 
 **Milestone: the actual product.** Real prices, real button, real refresh.
@@ -329,6 +329,7 @@ The largest task, and where the TypeScript choice earns its keep. The nullable m
 - [ ] `callbackQuery("refresh")` — re-fetch, `editMessageText`, keep the keyboard
 - [ ] `answerCallbackQuery()` always, so the spinner clears (**FR-7**)
 - [ ] Catch **only** `message is not modified` and treat it as success (**FR-8**). No blanket catch
+- [ ] **BUG-009** — extract `COMMAND_LIST` and the reply strings into a testable module so `index.ts` stays thin wiring, and cover them with tests
 
 **Verify** — manual, on a device
 
@@ -483,8 +484,8 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T3 | World source | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
 | T4 | Vietnam source ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/16 | ~1.5 h |
 | T5 | Format + degradation | `░░░░░░░░░░░░░░░░░░░░` | 0/20 | ~2 h |
-| T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
+| T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/15 | ~1.5 h |
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `██████░░░░░░░░░░░░░░` | **43/143** | **~12 h** |
+| | **Total** | `█████░░░░░░░░░░░░░░░` | **43/144** | **~12 h** |

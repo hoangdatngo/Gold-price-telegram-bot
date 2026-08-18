@@ -80,7 +80,9 @@ Read the actual diff or files in scope. Check against the requirements that matt
 
 **Quality:** dead code, a helper with one caller, speculative abstraction, a comment explaining *what* instead of *why*, a missing FR citation on trap code, an added runtime dependency without a PRD §13 entry.
 
-**Secrets:** any token, chat id, or `.env` value in code, logs, or committed files. Always Blocker.
+**Secrets:** any token or `.env` value in code, logs, or committed files — always Blocker. A chat
+id is a finding only when **committed to the repo or sent in a message**; FR-1 requires `/start`
+to log it to the local console, so that line is correct and must not be flagged.
 
 ## Step 5 — Manual tests
 

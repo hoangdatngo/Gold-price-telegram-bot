@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 0 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -13,6 +13,7 @@
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
 | BUG-004 | Nit | T0 | No `.gitattributes`; line-ending behaviour depends on each machine's config | 2026-08-18 |
+| BUG-009 | Minor | T2 | No automated coverage for `src/index.ts`; command replies can regress undetected | 2026-08-18 |
 
 ## Resolved
 
@@ -23,6 +24,9 @@
 | BUG-003 | Minor | T0 → T1 | Nothing owned deleting `src/smoke.test.ts` | 2026-08-18 |
 | BUG-005 | Minor | T1 | `SCHEDULE_ENABLED` typo silently disabled the push | 2026-08-18 |
 | BUG-006 | Minor | T1 | No test guarded the returned `telegramBotToken` | 2026-08-18 |
+| BUG-007 | Major | T2 | A second instance killed the first with an unhandled 409 | 2026-08-18 |
+| BUG-008 | Minor | T2 | An invalid token exited with a raw stack trace | 2026-08-18 |
+| BUG-010 | Nit | docs | `/review` flagged FR-1-mandated chat-id logging as a Blocker | 2026-08-18 |
 
 ---
 
@@ -240,3 +244,144 @@ test("returns the token, trimmed", () => {
   assert.equal(loadConfig({ TELEGRAM_BOT_TOKEN: " 123:abc " }).telegramBotToken, "123:abc");
 });
 ```
+
+---
+
+### BUG-007 · A second instance kills the first with an unhandled 409
+
+- **Severity:** Major
+- **Status:** Fixed in a follow-up to T2
+- **Task:** T2
+- **Requirement:** FR-23
+- **File:** `src/index.ts:65` (the top-level `await bot.start(...)`)
+
+**Expected.** FR-23 registers `bot.catch()` so a failure logs and the process survives.
+The plan and README both warn that only one instance may run, so the second starting is a
+foreseeable operator mistake — it should produce a clear message, not take a bot down.
+
+**Actual.** Starting a second instance makes **the first one die**, which is the opposite
+of what anyone would predict. It exits with a raw 15-line stack trace:
+
+```
+GrammyError: Call to 'getUpdates' failed! (409: Conflict: terminated by other
+getUpdates request; make sure that only one bot instance is running)
+```
+
+`bot.catch()` never fires — the log contained **zero** `[error]` lines. That is the real
+lesson here: **`bot.catch()` only covers errors thrown while handling an update.** Errors
+from the polling loop itself reject `bot.start()`'s promise, and because that promise is
+top-level awaited with nothing around it, the rejection is unhandled and Node exits.
+
+Telegram already supplies the actionable sentence — *"make sure that only one bot instance
+is running"* — and we bury it in a stack dump.
+
+The second instance, meanwhile, reports `Bot @… is running.` and carries on, so the
+survivor is the one you did not intend to keep.
+
+**Reproduce.**
+
+```bash
+node --env-file=.env src/index.ts &     # instance 1 — prints "is running"
+node --env-file=.env src/index.ts       # instance 2 — also prints "is running"
+# instance 1 is now dead with an unhandled GrammyError 409
+```
+
+**Suggested fix.** Wrap the start call so polling failures are handled as deliberately as
+update failures, and special-case the one error an operator will actually hit:
+
+```ts
+try {
+  await bot.start({ onStart: … });
+} catch (err) {
+  if (err instanceof GrammyError && err.error_code === 409) {
+    console.error("Another instance is already polling this bot. Stop it and retry.");
+    process.exit(1);
+  }
+  throw err;
+}
+```
+
+Worth a line in `TECHNICAL_GUIDELINES.md` §6 too: `bot.catch()` covers update handling
+only, so `bot.start()` needs its own error path. That distinction is easy to assume away
+and will matter again in T7 when the scheduler runs alongside polling.
+
+---
+
+### BUG-008 · An invalid token exits with a raw stack trace
+
+- **Severity:** Minor
+- **Status:** Fixed in a follow-up to T2
+- **Task:** T2
+- **Requirement:** FR-24
+- **File:** `src/index.ts:65`
+
+**Expected.** `config.ts` already sets the standard: a *missing* token fails fast with
+`"TELEGRAM_BOT_TOKEN is required. Create a bot with @BotFather and add the token to .env"`.
+A *wrong* token is the same problem from the user's point of view — arguably more common,
+since tokens get mistyped, half-pasted, or revoked — and deserves comparable treatment.
+
+**Actual.** An 18-line `GrammyError: Call to 'getMe' failed! (401: Unauthorized)` stack
+trace, exit code 1, no guidance. Same root cause as BUG-007: nothing catches a rejected
+`bot.start()`.
+
+**Reproduce.**
+
+```bash
+printf 'TELEGRAM_BOT_TOKEN=123456789:AAfakeTokenThatDoesNotExistAtAll12345\n' > /tmp/bad.env
+node --env-file=/tmp/bad.env src/index.ts
+```
+
+**Suggested fix.** The same `try/catch` as BUG-007, with a 401 branch pointing at
+`.env` and @BotFather. One fix closes both findings.
+
+---
+
+### BUG-009 · No automated coverage for `src/index.ts`
+
+- **Severity:** Minor (test coverage)
+- **Status:** Open
+- **Task:** T2
+- **File:** `src/index.ts`
+
+**Expected.** Behaviour that a requirement names is guarded by something that fails when it
+breaks. FR-1, FR-3 and FR-4 each specify a reply.
+
+**Actual.** `src/config.test.ts` is the only test file. Every T2 behaviour was verified by
+hand once and is now unguarded — the command replies, the `/help` list, the unknown-input
+nudge. Change any reply string and all 15 tests still pass.
+
+This was reasonable for a walking skeleton verified on a device, but T6 adds real logic to
+`/price`, and by then the untested surface is load-bearing.
+
+**Reproduce.** Edit any reply string in `src/index.ts`; run `npm test`; 15/15 pass.
+
+**Suggested fix.** Extract the pure parts — `COMMAND_LIST` and the reply strings — into a
+small exported module and test those directly, leaving `index.ts` as thin wiring. That
+gets the coverage without mocking grammY. Best folded into T6, which reworks these
+handlers anyway.
+
+---
+
+### BUG-010 · `/review` treats a logged chat id as a Blocker, but FR-1 requires it
+
+- **Severity:** Nit (documentation)
+- **Status:** Fixed in a follow-up to T2
+- **Task:** docs
+- **File:** `.claude/skills/review/SKILL.md` §4
+
+**Expected.** The review checklist and the PRD agree with each other.
+
+**Actual.** The skill says: *"**Secrets:** any token, **chat id**, or `.env` value in code,
+logs, or committed files. Always Blocker."* But FR-1 explicitly requires `/start` to log
+the chat id to the console — it is the only way to discover it, since Telegram never shows
+it in the client.
+
+Read literally, every future review of `src/index.ts` must raise a Blocker against a line
+the PRD mandates. A rule that cries wolf on correct code gets ignored, which is how the
+real leaks get through.
+
+**Reproduce.** Apply the skill's §4 secrets rule to `src/index.ts:29`.
+
+**Suggested fix.** Narrow the rule: a chat id **committed to the repo or sent in a
+message** is a finding; one logged to the local console is not. Tokens and `.env` values
+stay Blocker unconditionally.
