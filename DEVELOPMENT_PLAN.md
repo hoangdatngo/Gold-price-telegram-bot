@@ -11,14 +11,14 @@
 ### Overall progress
 
 ```
-█████░░░░░░░░░░░░░░░  29%   43/144
+███████░░░░░░░░░░░░░  39%   57/144
 ```
 
 | Phase | Progress | Done |
 |---|---|---|
 | 0 · Foundation | `██████████` | 29/29 |
 | 1 · Walking skeleton | `██████████` | 14/14 |
-| 2 · Data layer | `░░░░░░░░░░` | 0/30 |
+| 2 · Data layer | `████░░░░░░` | 14/30 |
 | 3 · Presentation | `░░░░░░░░░░` | 0/35 |
 | 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
 | 5 · Hardening | `░░░░░░░░░░` | 0/24 |
@@ -204,30 +204,30 @@ The two leaf modules everything else imports. Getting the types right here is wh
 **~1.5 h** · depends on: T1
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/14
+████████████████████  100%   14/14
 ```
 
 `gold-api` for the displayed spot price, Yahoo purely for the day change. Keep the two roles distinct — that separation *is* Trap 2.
 
 **Build** — `src/sources/world.ts`, exporting `fetchWorldPrice(): Promise<WorldPrice>`
 
-- [ ] Primary: `GET https://api.gold-api.com/price/XAU` → `price`, `source: "gold-api"`
-- [ ] Day change from Yahoo `GC=F`: `(regularMarketPrice - chartPreviousClose) / chartPreviousClose`
-- [ ] Fallback: gold-api down → Yahoo's price, `source: "yahoo-fallback"` (**FR-17**); Yahoo down → spot with `changePct: null` (**FR-18**); both down → throw
-- [ ] `AbortSignal.timeout(8_000)` on every fetch (**FR-20**)
-- [ ] Browser `User-Agent` on every fetch (**FR-21**)
-- [ ] Validate shape before trusting it — a 200 with changed JSON is the realistic failure
-- [ ] `asOf` is **our** fetch time (**FR-14**)
+- [x] Primary: `GET https://api.gold-api.com/price/XAU` → `price`, `source: "gold-api"`
+- [x] Day change from Yahoo `GC=F`: `(regularMarketPrice - chartPreviousClose) / chartPreviousClose`
+- [x] Fallback: gold-api down → Yahoo's price, `source: "yahoo-fallback"` (**FR-17**); Yahoo down → spot with `changePct: null` (**FR-18**); both down → throw
+- [x] `AbortSignal.timeout(8_000)` on every fetch (**FR-20**)
+- [x] Browser `User-Agent` on every fetch (**FR-21**)
+- [x] Validate shape before trusting it — a 200 with changed JSON is the realistic failure
+- [x] `asOf` is **our** fetch time (**FR-14**)
 
 **Verify** — `src/sources/world.test.ts`, stubbed fetch, no live calls
 
-- [ ] Happy path returns spot price with `source: "gold-api"`
-- [ ] Day change math: `4437.3` vs `4420.4` → `+0.38%` (**AC-10**)
-- [ ] Negative change produces a negative `changePct`
-- [ ] gold-api fails → Yahoo price used, `source: "yahoo-fallback"` (**FR-17**)
-- [ ] Yahoo fails → spot returned, `changePct === null` (**FR-18**)
-- [ ] Both fail → throws
-- [ ] Malformed JSON (200 but no `price`) → throws, not `undefined`
+- [x] Happy path returns spot price with `source: "gold-api"`
+- [x] Day change math: `4437.3` vs `4420.4` → `+0.38%` (**AC-10**)
+- [x] Negative change produces a negative `changePct`
+- [x] gold-api fails → Yahoo price used, `source: "yahoo-fallback"` (**FR-17**)
+- [x] Yahoo fails → spot returned, `changePct === null` (**FR-18**)
+- [x] Both fail → throws
+- [x] Malformed JSON (200 but no `price`) → throws, not `undefined`
 
 **Commit:** `feat: add world gold price source with yahoo fallback`
 
@@ -481,11 +481,11 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T0 | Scaffold | `████████████████████` | 14/14 | ~45 min |
 | T1 | Config + types | `████████████████████` | 15/15 | ~1 h |
 | T2 | Walking skeleton bot 🎯 | `████████████████████` | 14/14 | ~1 h |
-| T3 | World source | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
+| T3 | World source | `████████████████████` | 14/14 | ~1.5 h |
 | T4 | Vietnam source ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/16 | ~1.5 h |
 | T5 | Format + degradation | `░░░░░░░░░░░░░░░░░░░░` | 0/20 | ~2 h |
 | T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/15 | ~1.5 h |
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `█████░░░░░░░░░░░░░░░` | **43/144** | **~12 h** |
+| | **Total** | `███████░░░░░░░░░░░░░` | **57/144** | **~12 h** |
