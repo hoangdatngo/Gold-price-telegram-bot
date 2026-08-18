@@ -19,10 +19,14 @@
 export type WorldPrice = {
   /** USD per troy ounce. Spot, unless we fell back — see `source`. */
   price: number;
-  /** Percentage day change. `null` when Yahoo is unavailable (FR-18). */
+  /**
+   * Percentage day change, derived from Yahoo GC=F. `null` when unavailable (FR-18).
+   *
+   * Percentage only, deliberately. Spot and futures track the same underlying so the
+   * percentage carries over, but their absolute moves do not — a futures dollar change
+   * beside a spot price implies a series that never existed (BUG-012, Trap 2).
+   */
   changePct: number | null;
-  /** Absolute day change in USD. `null` alongside `changePct`. */
-  changeAbs: number | null;
   /** Which upstream actually produced `price`. Drives honest labelling (FR-17). */
   source: "gold-api" | "yahoo-fallback";
   /** OUR fetch time — the world feed is live, so this is the right stamp (FR-14). */

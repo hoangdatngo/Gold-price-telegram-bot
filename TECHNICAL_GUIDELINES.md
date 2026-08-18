@@ -154,8 +154,8 @@ export type WorldPrice = {
   /** USD per troy ounce. Spot from gold-api, or futures if we fell back. */
   price: number;
   /** null when Yahoo is unavailable — FR-18 says omit the change, don't fake it. */
+  /** Percentage only: the futures ABSOLUTE move must never sit beside a spot price. */
   changePct: number | null;
-  changeAbs: number | null;
   /** Which upstream actually produced `price`. Drives honest labelling. */
   source: "gold-api" | "yahoo-fallback";
   /** OUR fetch time — FR-14. */

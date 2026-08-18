@@ -44,9 +44,14 @@ async function getJson(url: string, fetchFn: FetchLike): Promise<unknown> {
   return res.json();
 }
 
-/** A finite, positive price. A 200 carrying a changed shape is the realistic failure. */
+/** True for a value usable as a price: a finite, positive number. */
+function isPrice(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+/** A required price. A 200 carrying a changed shape is the realistic failure. */
 function requirePrice(value: unknown, label: string): number {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
+  if (!isPrice(value)) {
     throw new Error(`${label}: expected a positive number, got ${JSON.stringify(value)}`);
   }
   return value;
@@ -58,8 +63,17 @@ async function fetchSpot(fetchFn: FetchLike): Promise<number> {
   return requirePrice(data?.price, "gold-api price");
 }
 
-/** COMEX futures last trade and previous close, used only for the day change. */
-async function fetchFutures(fetchFn: FetchLike): Promise<{ price: number; prevClose: number }> {
+/**
+ * COMEX futures last trade, plus the previous close when it is usable.
+ *
+ * BUG-011: these two fields have different jobs — `price` is the FR-17 fallback price,
+ * `prevClose` only feeds the day change — so their validation must stay independent.
+ * Rejecting the whole fetch over a bad `prevClose` used to throw away a perfectly good
+ * fallback price, turning a missing day change into a missing price.
+ */
+async function fetchFutures(
+  fetchFn: FetchLike,
+): Promise<{ price: number; prevClose: number | null }> {
   const data = (await getJson(FUTURES_URL, fetchFn)) as {
     chart?: {
       result?: { meta?: { regularMarketPrice?: unknown; chartPreviousClose?: unknown } }[];
@@ -68,8 +82,9 @@ async function fetchFutures(fetchFn: FetchLike): Promise<{ price: number; prevCl
   const meta = data?.chart?.result?.[0]?.meta;
   return {
     price: requirePrice(meta?.regularMarketPrice, "yahoo regularMarketPrice"),
-    // Guarded as positive because it is a divisor below.
-    prevClose: requirePrice(meta?.chartPreviousClose, "yahoo chartPreviousClose"),
+    // Soft: absent or unusable simply means no day change (FR-18). Positivity also
+    // matters because this is a divisor — zero would yield Infinity.
+    prevClose: isPrice(meta?.chartPreviousClose) ? meta.chartPreviousClose : null,
   };
 }
 
@@ -84,7 +99,8 @@ function reasonOf(result: PromiseSettledResult<unknown>): string {
  * - Both up → spot price with a day change (FR-14).
  * - gold-api down → Yahoo's futures price, labelled `yahoo-fallback` so the caller can
  *   say so honestly (FR-17).
- * - Yahoo down → spot with no day change. FR-18 says omit it, never fabricate one.
+ * - No usable previous close → price with no day change. FR-18 says omit it, never
+ *   fabricate one.
  * - Both down → throw, and let the caller decide how to degrade (FR-22).
  *
  * @param fetchFn Injectable for tests; defaults to the global `fetch`.
@@ -111,14 +127,18 @@ export async function fetchWorldPrice(fetchFn: FetchLike = fetch): Promise<World
     );
   }
 
-  // Day change comes from the futures pair or not at all. Percent, not a fraction.
-  let changeAbs: number | null = null;
+  /**
+   * Percentage only, never an absolute (BUG-012). Spot and futures track the same
+   * underlying, so the futures' percentage move is a sound proxy for spot's. Their
+   * absolute moves are not interchangeable — anchored to price levels ~$50 apart,
+   * a futures dollar change rendered beside a spot price implies a series that never
+   * existed. That is Trap 2 in another guise.
+   */
   let changePct: number | null = null;
-  if (futures.status === "fulfilled") {
+  if (futures.status === "fulfilled" && futures.value.prevClose !== null) {
     const { price: last, prevClose } = futures.value;
-    changeAbs = last - prevClose;
-    changePct = (changeAbs / prevClose) * 100;
+    changePct = ((last - prevClose) / prevClose) * 100;
   }
 
-  return { price, changePct, changeAbs, source, asOf };
+  return { price, changePct, source, asOf };
 }

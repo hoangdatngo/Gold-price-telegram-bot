@@ -42,7 +42,6 @@ test("happy path returns the spot price, sourced from gold-api", async () => {
 test("day change matches (price - prevClose) / prevClose", async () => {
   const result = await fetchWorldPrice(stub({ spot: SPOT_BODY, futures: FUTURES_BODY }));
   // AC-10: 4437.3 vs 4420.4 → +0.38%.
-  assert.equal(result.changeAbs?.toFixed(2), "16.90");
   assert.equal(result.changePct?.toFixed(2), "0.38");
 });
 
@@ -52,7 +51,7 @@ test("a falling market produces a negative change", async () => {
   };
   const result = await fetchWorldPrice(stub({ spot: SPOT_BODY, futures: falling }));
   assert.equal(result.changePct?.toFixed(2), "-0.43");
-  assert.ok(result.changeAbs !== null && result.changeAbs < 0);
+  assert.ok(result.changePct !== null && result.changePct < 0);
 });
 
 test("gold-api down falls back to the Yahoo price, labelled as such", async () => {
@@ -69,7 +68,6 @@ test("Yahoo down keeps the spot price and omits the day change", async () => {
   assert.equal(result.price, 4377.6);
   assert.equal(result.source, "gold-api");
   assert.equal(result.changePct, null);
-  assert.equal(result.changeAbs, null);
 });
 
 test("both upstreams down throws, naming each one", async () => {
@@ -126,4 +124,35 @@ test("sends a timeout signal and a User-Agent on every request", async () => {
     assert.ok(call.signal, "every request carries an abort signal");
     assert.match(call.ua ?? "", /Mozilla/);
   }
+});
+
+test("a bad previous close still yields the Yahoo fallback price", async () => {
+  // BUG-011. gold-api down AND an unusable previous close. The two fields have
+  // different jobs: price is the FR-17 fallback, prevClose only feeds the change.
+  // Coupling their validation used to discard a perfectly good price.
+  const result = await fetchWorldPrice(
+    stub({
+      spot: new Error("gold-api down"),
+      futures: {
+        chart: { result: [{ meta: { regularMarketPrice: 4454.3, chartPreviousClose: null } }] },
+      },
+    }),
+  );
+  assert.equal(result.price, 4454.3);
+  assert.equal(result.source, "yahoo-fallback");
+  assert.equal(result.changePct, null);
+});
+
+test("a zero previous close still yields a price, with no change", async () => {
+  // Same seam, different bad value. Zero is also a divisor hazard.
+  const result = await fetchWorldPrice(
+    stub({
+      spot: new Error("gold-api down"),
+      futures: {
+        chart: { result: [{ meta: { regularMarketPrice: 4454.3, chartPreviousClose: 0 } }] },
+      },
+    }),
+  );
+  assert.equal(result.price, 4454.3);
+  assert.equal(result.changePct, null);
 });

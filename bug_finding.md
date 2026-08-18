@@ -27,6 +27,8 @@
 | BUG-007 | Major | T2 | A second instance killed the first with an unhandled 409 | 2026-08-18 |
 | BUG-008 | Minor | T2 | An invalid token exited with a raw stack trace | 2026-08-18 |
 | BUG-010 | Nit | docs | `/review` flagged FR-1-mandated chat-id logging as a Blocker | 2026-08-18 |
+| BUG-011 | Major | T3 | A malformed `chartPreviousClose` destroyed the FR-17 Yahoo fallback | 2026-08-18 |
+| BUG-012 | Minor | T3 | `changeAbs` mixed the futures move with the spot price; removed | 2026-08-18 |
 
 ---
 
@@ -385,3 +387,105 @@ real leaks get through.
 **Suggested fix.** Narrow the rule: a chat id **committed to the repo or sent in a
 message** is a finding; one logged to the local console is not. Tokens and `.env` values
 stay Blocker unconditionally.
+
+---
+
+### BUG-011 · A malformed `chartPreviousClose` destroys the Yahoo fallback
+
+- **Severity:** Major
+- **Status:** Fixed in a follow-up to T3
+- **Task:** T3
+- **Requirement:** FR-17, FR-18
+- **File:** `src/sources/world.ts` — `fetchFutures`
+
+**Expected.** FR-17: when gold-api is down, fall back to the Yahoo price. FR-18: when the
+day change is unavailable, omit it. Those are independent — a missing *change* should
+never cost us a *price* we already hold.
+
+**Actual.** `fetchFutures` validates `regularMarketPrice` and `chartPreviousClose`
+together and throws if either is bad. So when gold-api is down **and** Yahoo's previous
+close is malformed, the usable Yahoo price is discarded and the whole call throws:
+
+```
+world price unavailable — gold-api: Error: gold-api down;
+yahoo: Error: yahoo chartPreviousClose: expected a positive number, got null
+```
+
+Yahoo returned `regularMarketPrice: 4454.3`. We had a perfectly good price in hand and
+reported nothing. Downstream that is the difference between a message showing a price
+with no day change, and the Vietnam-only degraded message.
+
+The two fields have different jobs — one is the fallback price, the other only feeds the
+change — and coupling their validation couples two unrelated failure modes.
+
+**Why the tests missed it.** `world.test.ts` covers "Yahoo down" (whole fetch fails, spot
+still present) and "zero previous close" (with gold-api **up**, so spot covered it). The
+intersection — gold-api down *and* previous close malformed — is untested.
+
+**Reproduce.**
+
+```js
+const stub = async (url) => {
+  if (url.includes("gold-api")) throw new Error("gold-api down");
+  return { ok: true, status: 200, json: async () => ({
+    chart: { result: [{ meta: { regularMarketPrice: 4454.3, chartPreviousClose: null } }] },
+  })};
+};
+await fetchWorldPrice(stub);   // throws; should return price 4454.3, changePct null
+```
+
+**Suggested fix.** Make the previous close optional, since only the change depends on it:
+
+```ts
+async function fetchFutures(fetchFn: FetchLike): Promise<{ price: number; prevClose: number | null }> {
+  // ...
+  const price = requirePrice(meta?.regularMarketPrice, "yahoo regularMarketPrice");
+  const raw = meta?.chartPreviousClose;
+  const prevClose =
+    typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : null;
+  return { price, prevClose };
+}
+```
+
+Then compute the change only when `prevClose !== null`. That also handles the zero-divisor
+case more gracefully than today, and needs a test for the untested intersection above.
+
+---
+
+### BUG-012 · `changeAbs` is the futures move but reads as the spot price's
+
+- **Severity:** Minor (latent — becomes user-visible the moment T5 renders it)
+- **Status:** Fixed in a follow-up to T3
+- **Task:** T3
+- **Requirement:** Trap 2 (PRD §6.1)
+- **File:** `src/types.ts:25`, `src/sources/world.ts`
+
+**Expected.** A field named `changeAbs`, documented as *"Absolute day change in USD"*,
+sitting beside `price`, should describe the movement of `price`.
+
+**Actual.** `price` is **spot** from gold-api; `changeAbs` is the **futures** move
+(`regularMarketPrice − chartPreviousClose`). They belong to different instruments:
+
+```
+displayed price (spot)     4377.60
+changeAbs (futures move)     16.90
+implied previous spot      4360.70   <- not a real figure
+```
+
+Rendering `$4377.60 (+$16.90)` would imply a spot series that never existed. The
+*percentage* is a sound proxy — spot and futures track the same underlying — but the
+absolute is anchored to a different price level, which is Trap 2 wearing a different hat.
+
+Nothing displays it today: PRD §5 shows percent only, and `grep` finds no consumer outside
+the type definition. The hazard is T5, where an implementer reading the current doc comment
+would reasonably put it next to the price.
+
+**Reproduce.** Stub both upstreams with the PRD §6 fixtures and inspect the result: `price`
+4377.6, `changeAbs` 16.9 — a $16.90 move on a $4377.60 quote that never moved.
+
+**Suggested fix.** Preferred: **delete `changeAbs`.** It has no consumer, PRD §5 doesn't
+show it, and the guidelines call for no speculative fields. Removing it also removes the
+trap. That means updating the type in `TECHNICAL_GUIDELINES.md` §4 as well.
+
+If it is kept, the doc comment must say plainly that it is the COMEX futures move and must
+not be rendered beside the spot price.
