@@ -11,14 +11,14 @@
 ### Overall progress
 
 ```
-███████░░░░░░░░░░░░░  39%   57/144
+██████████░░░░░░░░░░  50%   73/144
 ```
 
 | Phase | Progress | Done |
 |---|---|---|
 | 0 · Foundation | `██████████` | 29/29 |
 | 1 · Walking skeleton | `██████████` | 14/14 |
-| 2 · Data layer | `████░░░░░░` | 14/30 |
+| 2 · Data layer | `██████████` | 30/30 |
 | 3 · Presentation | `░░░░░░░░░░` | 0/35 |
 | 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
 | 5 · Hardening | `░░░░░░░░░░` | 0/24 |
@@ -238,32 +238,32 @@ The two leaf modules everything else imports. Getting the types right here is wh
 **~1.5 h** · depends on: T1
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/16
+████████████████████  100%   16/16
 ```
 
 **Two of the three PRD traps live in this file.** Read PRD §6.1 before starting — not after.
 
 **Build** — `src/sources/vietnam.ts`, exporting `fetchVietnamPrice(): Promise<VietnamPrice>`
 
-- [ ] `GET https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price`
-- [ ] Select `data[]` where `masp === "SJC"`; throw a named error if absent (PNJ changed its codes)
-- [ ] **Trap 1:** multiply `giamua`/`giaban` by `10_000` → VND per lượng, with a comment citing the trap
-- [ ] `label` from `tensp`, `branch` from `chinhanh`
-- [ ] **Trap 3:** explicit `DD/MM/YYYY HH:mm:ss` parser for `updateDate` — **never** `new Date()`, which yields `Invalid Date` while still being typed `Date`
-- [ ] `isStale` — true when `updatedAt` is not today in `TIMEZONE` (**FR-15a**)
-- [ ] Timeout and User-Agent as T3 (**FR-20**, **FR-21**)
+- [x] `GET https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price`
+- [x] Select `data[]` where `masp === "SJC"`; throw a named error if absent (PNJ changed its codes)
+- [x] **Trap 1:** multiply `giamua`/`giaban` by `10_000` → VND per lượng, with a comment citing the trap
+- [x] `label` from `tensp`, `branch` from `chinhanh`
+- [x] **Trap 3:** explicit `DD/MM/YYYY HH:mm:ss` parser for `updateDate` — **never** `new Date()`, which yields `Invalid Date` while still being typed `Date`
+- [x] `isStale` — true when `updatedAt` is not today in `TIMEZONE` (**FR-15a**)
+- [x] Timeout and User-Agent as T3 (**FR-20**, **FR-21**)
 
 **Verify** — `src/sources/vietnam.test.ts`, stubbed fixtures
 
-- [ ] `giaban: 14420` → `sell === 144_200_000` (**Trap 1**)
-- [ ] A sell price outside 50M–500M is rejected as implausible
-- [ ] `"17/08/2026 13:17:24"` parses to 17 Aug 2026, **not** `Invalid Date` (**Trap 3**)
-- [ ] Assert explicitly that `new Date("17/08/2026")` *is* `Invalid Date` — documents in the suite why the custom parser exists
-- [ ] `isStale === false` for today, `true` for yesterday
-- [ ] Staleness evaluated in `Asia/Ho_Chi_Minh`, not the host zone — test with a fixed clock
-- [ ] `branch` and `label` populated from `chinhanh` / `tensp` (**FR-15b**)
-- [ ] Response with no `masp: "SJC"` row throws a clear error
-- [ ] `npm run check` green
+- [x] `giaban: 14420` → `sell === 144_200_000` (**Trap 1**)
+- [x] A sell price outside 50M–500M is rejected as implausible
+- [x] `"17/08/2026 13:17:24"` parses to 17 Aug 2026, **not** `Invalid Date` (**Trap 3**)
+- [x] Assert explicitly that `new Date("17/08/2026")` *is* `Invalid Date` — documents in the suite why the custom parser exists
+- [x] `isStale === false` for today, `true` for yesterday
+- [x] Staleness evaluated in `Asia/Ho_Chi_Minh`, not the host zone — test with a fixed clock
+- [x] `branch` and `label` populated from `chinhanh` / `tensp` (**FR-15b**)
+- [x] Response with no `masp: "SJC"` row throws a clear error
+- [x] `npm run check` green
 
 **Commit:** `feat: add PNJ vietnam gold source with staleness detection`
 
@@ -482,10 +482,10 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T1 | Config + types | `████████████████████` | 15/15 | ~1 h |
 | T2 | Walking skeleton bot 🎯 | `████████████████████` | 14/14 | ~1 h |
 | T3 | World source | `████████████████████` | 14/14 | ~1.5 h |
-| T4 | Vietnam source ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/16 | ~1.5 h |
+| T4 | Vietnam source ⚠️ | `████████████████████` | 16/16 | ~1.5 h |
 | T5 | Format + degradation | `░░░░░░░░░░░░░░░░░░░░` | 0/20 | ~2 h |
 | T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/15 | ~1.5 h |
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `███████░░░░░░░░░░░░░` | **57/144** | **~12 h** |
+| | **Total** | `██████████░░░░░░░░░░` | **73/144** | **~12 h** |

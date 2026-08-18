@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type FetchLike, fetchWorldPrice } from "./world.ts";
+import type { FetchLike } from "./http.ts";
+import { fetchWorldPrice } from "./world.ts";
 
 /**
  * Every test stubs the network. These must pass offline, and must not go red because

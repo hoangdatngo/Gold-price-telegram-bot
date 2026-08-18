@@ -1,4 +1,5 @@
 import type { WorldPrice } from "../types.ts";
+import { type FetchLike, getJson, isPositiveNumber, requirePositiveNumber } from "./http.ts";
 
 /**
  * World gold price.
@@ -18,49 +19,10 @@ import type { WorldPrice } from "../types.ts";
 const SPOT_URL = "https://api.gold-api.com/price/XAU";
 const FUTURES_URL = "https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=1d&range=1d";
 
-/** FR-20. A hung upstream must never stall a reply. */
-const TIMEOUT_MS = 8_000;
-
-/** FR-21. Yahoo is unreliable without a browser-shaped User-Agent. */
-const USER_AGENT = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
-
-/**
- * The slice of `fetch` this module uses.
- *
- * Declared structurally rather than as `typeof fetch` so tests can pass a plain stub
- * with no `Response` construction, mirroring how `loadConfig` takes its environment.
- */
-export type FetchLike = (
-  url: string,
-  init?: { signal?: AbortSignal; headers?: Record<string, string> },
-) => Promise<{ ok: boolean; status: number; json: () => Promise<unknown> }>;
-
-async function getJson(url: string, fetchFn: FetchLike): Promise<unknown> {
-  const res = await fetchFn(url, {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-    headers: { "User-Agent": USER_AGENT },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.json();
-}
-
-/** True for a value usable as a price: a finite, positive number. */
-function isPrice(value: unknown): value is number {
-  return typeof value === "number" && Number.isFinite(value) && value > 0;
-}
-
-/** A required price. A 200 carrying a changed shape is the realistic failure. */
-function requirePrice(value: unknown, label: string): number {
-  if (!isPrice(value)) {
-    throw new Error(`${label}: expected a positive number, got ${JSON.stringify(value)}`);
-  }
-  return value;
-}
-
 /** Spot XAU/USD, USD per troy ounce. */
 async function fetchSpot(fetchFn: FetchLike): Promise<number> {
   const data = (await getJson(SPOT_URL, fetchFn)) as { price?: unknown };
-  return requirePrice(data?.price, "gold-api price");
+  return requirePositiveNumber(data?.price, "gold-api price");
 }
 
 /**
@@ -81,10 +43,10 @@ async function fetchFutures(
   };
   const meta = data?.chart?.result?.[0]?.meta;
   return {
-    price: requirePrice(meta?.regularMarketPrice, "yahoo regularMarketPrice"),
+    price: requirePositiveNumber(meta?.regularMarketPrice, "yahoo regularMarketPrice"),
     // Soft: absent or unusable simply means no day change (FR-18). Positivity also
     // matters because this is a divisor — zero would yield Infinity.
-    prevClose: isPrice(meta?.chartPreviousClose) ? meta.chartPreviousClose : null,
+    prevClose: isPositiveNumber(meta?.chartPreviousClose) ? meta.chartPreviousClose : null,
   };
 }
 
