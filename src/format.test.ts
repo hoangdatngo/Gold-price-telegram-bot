@@ -302,3 +302,39 @@ test("formatGapMessage always produces a reply, even with nothing available", ()
     assert.ok(!out.includes(leak), `must not contain ${leak}`);
   }
 });
+
+// ---- FR-33: the gap says when its Vietnamese input is stale --------------------------
+
+test("a stale Vietnam price puts the notice on the gap figure", () => {
+  const stale = { ...VIETNAM, updatedAt: new Date("2026-08-15T02:21:15Z"), isStale: true };
+  const out = render({ world: WORLD, vietnam: stale, fx: FX });
+
+  // Same wording as the Vietnam section, so both plainly refer to one fact.
+  const gapLine = gapAmounts(out)[0] ?? "";
+  assert.match(gapLine, /⚠️ not updated today$/);
+
+  // The gap is still shown — labelled, not suppressed.
+  assert.match(gapLine, /^[+-][\d.]+ ₫/);
+  assert.match(out, /💵 USD 26\.380 \(Vietcombank\)/);
+});
+
+test("a fresh Vietnam price leaves the gap figure unmarked", () => {
+  const gapLine = gapAmounts(render(both))[0] ?? "";
+  assert.ok(!gapLine.includes("⚠️"), `expected no notice, got ${gapLine}`);
+});
+
+test("both warnings appear together when the price is stale and the source fell back", () => {
+  // They describe different problems — a futures-derived price and an out-of-date VN quote —
+  // so one must not mask the other.
+  const stale = { ...VIETNAM, isStale: true };
+  const out = render({ world: { ...WORLD, source: "yahoo-fallback" }, vietnam: stale, fx: FX });
+  assert.match(out, /Vietnam vs World — SJC sell ⚠️ from futures price/);
+  assert.match(gapAmounts(out)[0] ?? "", /⚠️ not updated today$/);
+});
+
+test("formatGapMessage carries the staleness notice too", () => {
+  // FR-33 applies wherever the gap is rendered, not just inside /price.
+  const stale = { ...VIETNAM, isStale: true };
+  const out = formatGapMessage({ world: WORLD, vietnam: stale, fx: FX }, { timezone: TZ });
+  assert.match(out, /⚠️ not updated today/);
+});

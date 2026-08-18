@@ -104,6 +104,15 @@ export type GoldGap = {
    * shown, but flagged, rather than silently passing off a futures-derived figure (FR-28).
    */
   fromFallbackPrice: boolean;
+  /**
+   * True when PNJ's price was not today's — the same flag the Vietnam section renders.
+   *
+   * The gap compares a stale Vietnamese price against a live world one, so it drifts while
+   * Vietnamese counters are shut even though nothing in Vietnam changed: a 1% world move
+   * over a weekend shifts it ~42%. Same reasoning as `fromFallbackPrice`, and the same
+   * remedy — show the number, label its provenance (FR-33).
+   */
+  fromStalePrice: boolean;
 };
 
 /**

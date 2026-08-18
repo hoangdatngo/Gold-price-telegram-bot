@@ -5,13 +5,13 @@
 | **Status** | Complete |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
-| **Total** | 12 tasks · 179 checkpoints · ~14.5 hours |
+| **Total** | 13 tasks · 188 checkpoints · ~14.5 hours |
 | **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
 
 ### Overall progress
 
 ```
-████████████████████  100%   179/179
+████████████████████  100%   188/188
 ```
 
 | Phase | Progress | Done |
@@ -24,6 +24,7 @@
 | 5 · Hardening | `██████████` | 24/24 |
 | 6 · Vietnam–world gap | `██████████` | 27/27 |
 | 7 · Coverage | `██████████` | 8/8 |
+| 8 · Honest staleness | `██████████` | 9/9 |
 
 ---
 
@@ -562,6 +563,53 @@ a coverage gap, and need the owner's call on the PRD first.
 
 ---
 
+# Phase 8 — Honest staleness
+
+## T12 · Label a stale gap
+
+**~30 min** · depends on: T11 · absorbs **BUG-026**, **BUG-028**
+
+```
+████████████████████  100%   9/9
+```
+
+The gap compares a possibly-stale Vietnamese price against a live world price, and says nothing
+about it. A 1% world move while Vietnamese counters are shut shifts the gap ~42% — the same
+order as the futures distortion FR-28 already flags. Owner's decision (2026-08-18): keep
+computing it, but label it.
+
+BUG-028 rides along because it is one fixture in the same file, and leaving a known hole in the
+FR-32 guard while editing its neighbours would be the wrong order to do things in.
+
+**Out of scope:** BUG-027 (`FxRate.asOf`). This label keys off `vietnam.isStale`, so it gives
+`asOf` no reader and does not settle that question. Changing `SCHEDULE_CRON` is also out —
+see the Verify note below.
+
+**Build**
+
+- [x] **BUG-026** — `gapBlock` takes the staleness flag and appends `⚠️ not updated today` to the figure line, wording matched to the Vietnam section so both refer to one fact (**FR-33**)
+- [x] Keyed to `vietnam.isStale`, never to a weekday check — weekends are the common cause, not the only one
+- [x] The gap is still computed and displayed; only the label is added
+- [x] Works in both `/price` and `/gap`
+- [x] **BUG-028** — a `computeGap` fixture whose buy and sell straddle `BUY_GAP_WARN_PCT`, so only a buy-side guard stays silent
+
+**Verify**
+
+- [x] Test: `isStale: true` renders the notice in the gap section; `isStale: false` does not
+- [x] Test: the notice appears in `formatGapMessage` too, not just `formatMessage`
+- [x] Mutation: repoint the FR-32 guard at the sell side → the new BUG-028 fixture goes red. Restore, and confirm the mutation actually applied before trusting the result
+- [x] `npm run check` green
+
+> **Push timing, deliberately not changed here.** PNJ's observed quote times — `09:59` and
+> `13:17` — both fall after the 09:00 push, which suggests every daily push may read yesterday's
+> Vietnamese price rather than only weekend ones. Two data points is a hypothesis, not a fact.
+> This task makes that visible in the message; whether `SCHEDULE_CRON` should move later is a
+> separate decision, and wants a few mornings of evidence first.
+
+**Commit:** `feat: label the gap when the vietnamese price is stale`
+
+---
+
 ## Coverage matrix
 
 Every requirement maps to the task that delivers it. Nothing orphaned.
@@ -579,6 +627,8 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T8 | FR-22 end-to-end | AC-8, AC-9 |
 | T9 | — | full AC-0…AC-13 sweep |
 | T10 | FR-26, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-15d, FR-22a (+ Trap 4) | AC-14, AC-15, AC-16, AC-17, AC-18 |
+| T11 | FR-26, FR-32 coverage (BUG-024, BUG-025) | — |
+| T12 | FR-33 (+ BUG-026, BUG-028) | — |
 
 ---
 
@@ -612,6 +662,7 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
 | T8 | Degradation hardening | `████████████████████` | 10/10 | ~1 h |
 | T9 | README + sweep | `████████████████████` | 14/14 | ~1 h |
+| T12 | Label a stale gap | `████████████████████` | 9/9 | ~30 min |
 | T11 | Close T10 coverage gaps | `████████████████████` | 8/8 | ~30 min |
 | T10 | Vietnam–world gap ⚠️ | `████████████████████` | 27/27 | ~2.5 h |
-| | **Total** | `████████████████████` | **179/179** | **~14.5 h** |
+| | **Total** | `████████████████████` | **188/188** | **~14.5 h** |

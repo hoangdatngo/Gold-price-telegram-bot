@@ -138,9 +138,17 @@ function gapBlock(gap: GoldGap | null): string {
   const sign = gap.sellGap >= 0 ? "+" : "-";
   const pct = `${sign}${Math.abs(gap.sellGapPct).toFixed(2)}%`;
 
+  /**
+   * FR-33. Wording deliberately identical to the Vietnam section's, so both plainly refer to
+   * one fact rather than reading as two separate problems. The gap is still shown — the
+   * Vietnam block's warning says the price is old, which is not the same as saying the gap
+   * derived from it has drifted.
+   */
+  const figure = `${sign}${VND.format(Math.abs(gap.sellGap))} ₫   (${pct})`;
+
   return [
     `📊 <b>${escapeHtml(heading)}</b>`,
-    `${sign}${VND.format(Math.abs(gap.sellGap))} ₫   (${pct})`,
+    gap.fromStalePrice ? `${figure}  ⚠️ not updated today` : figure,
     `💵 USD ${VND.format(gap.rate)} (Vietcombank)`,
   ].join("\n");
 }

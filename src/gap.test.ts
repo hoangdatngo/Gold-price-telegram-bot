@@ -186,3 +186,53 @@ test("a Vietnamese price below parity produces a negative gap", () => {
   assert.ok(g.sellGap < 0);
   assert.ok(g.sellGapPct < 0);
 });
+
+// ---- FR-33: staleness carried through to the label ---------------------------------
+
+test("a stale Vietnam price is carried onto the gap", () => {
+  const g = computeGap(world(), vietnam({ isStale: true }), fx());
+  assert.ok(g);
+  assert.equal(g.fromStalePrice, true);
+});
+
+test("a fresh Vietnam price is not flagged", () => {
+  const g = computeGap(world(), vietnam(), fx());
+  assert.ok(g);
+  assert.equal(g.fromStalePrice, false);
+});
+
+test("staleness comes from the price, not from the calendar", () => {
+  // Weekends are the usual cause, not the only one: PNJ's first quote of the day lands
+  // after 09:00, so a weekday push can read yesterday's price too. Keying the flag to
+  // isStale covers both without special-casing dates.
+  const midweek = computeGap(world(), vietnam({ isStale: true }), fx());
+  assert.ok(midweek);
+  assert.equal(midweek.fromStalePrice, true);
+});
+
+// ---- BUG-028: the warning must measure the BUY side ---------------------------------
+
+test("the guard stays silent when only the sell side is far from parity", () => {
+  /**
+   * BUG-028. The earlier pair of warning tests could not tell a buy-side guard from a
+   * sell-side one, because both percentages fell on the same side of the threshold in
+   * every fixture. This one straddles it deliberately: the buy side sits ~0.5% from
+   * parity while the sell side is ~5%, so a guard pointed at the sell side warns and a
+   * correct one does not. That distinction is the whole point of FR-32 — the sell side is
+   * dominated by PNJ's dealer spread and is *expected* to sit percent away from parity.
+   */
+  const theoretical = theoreticalPrice(SPOT, RATE);
+  const straddling = vietnam({
+    buy: Math.round(theoretical * 1.005),
+    sell: Math.round(theoretical * 1.05),
+  });
+
+  const warnings = captureWarnings(() => {
+    const g = computeGap(world(), straddling, fx());
+    assert.ok(g);
+    assert.ok(Math.abs(g.buyGapPct) < 1, `buy side should be near parity, got ${g.buyGapPct}%`);
+    assert.ok(g.sellGapPct > 4, `sell side should be far from parity, got ${g.sellGapPct}%`);
+  });
+
+  assert.deepEqual(warnings, [], "a buy-side guard must not warn here");
+});

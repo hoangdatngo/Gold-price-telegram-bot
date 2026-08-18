@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 2 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 0 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -12,14 +12,14 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
-| BUG-028 | Minor | T11 | The FR-32 warning tests don't pin which side is measured; a sell-side guard passes | 2026-08-18 |
-| BUG-026 | Minor | T10 | The gap section carries no timestamp or staleness caveat, unlike every other section | 2026-08-18 |
 | BUG-027 | Nit | T10 | `FxRate.asOf` is captured with fallback logic and tests, but nothing reads it | 2026-08-18 |
 
 ## Resolved
 
 | ID | Sev | Task | Summary | Fixed |
 |---|---|---|---|---|
+| BUG-026 | Minor | T10 → T12 | Gap now carries `⚠️ not updated today` when PNJ's price is stale | 2026-08-18 |
+| BUG-028 | Minor | T11 → T12 | A straddling fixture now kills the sell-side mutant | 2026-08-18 |
 | BUG-024 | Major | T10 → T11 | `gapKeyboard` untested; covered, and the collapse now fails 2 tests | 2026-08-18 |
 | BUG-025 | Major | T10 → T11 | FR-32 warning untested; now asserted to fire and to stay silent | 2026-08-18 |
 | BUG-001 | Minor | T0 → T1 | `CHAT_ID=` parsed as `""`, not `undefined` | 2026-08-18 |
@@ -1110,7 +1110,7 @@ always warns is noise, and would be ignored exactly when it mattered.
 ### BUG-026 · The gap section carries no timestamp or staleness caveat
 
 - **Severity:** Minor
-- **Status:** Open
+- **Status:** Fixed in T12 (staleness labelled; the timestamp half stays open as BUG-027)
 - **Task:** T10 · The gap
 - **Requirement:** FR-15a, PRD §5, §6.1 Trap 4
 - **File:** `src/format.ts` — `gapBlock`
@@ -1223,7 +1223,7 @@ check, or a script that throws when the replacement is a no-op, as T11's did.
 ### BUG-028 · The FR-32 warning tests do not pin which side is measured
 
 - **Severity:** Minor
-- **Status:** Open
+- **Status:** Fixed in T12
 - **Task:** T11 · Close the T10 coverage gaps
 - **Requirement:** FR-32, PRD §6.1 Trap 4
 - **File:** `src/gap.ts:77`, `src/gap.test.ts` — the `captureWarnings` tests

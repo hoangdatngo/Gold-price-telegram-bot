@@ -113,6 +113,7 @@ gap         = PNJ SJC sell − theoretical
 | **FR-30** | The gap section also appears in the `/price` message, and therefore in the scheduled push, which reuses it (FR-10). |
 | **FR-31** | The gap needs all three of world price, Vietnam price and USD rate. If any is unavailable the gap renders as unavailable while every other section still renders. |
 | **FR-32** | The **buy-side** gap is computed as a correctness guard and logged when implausible, but is not displayed. It is the check that catches a broken exchange rate (Trap 4). |
+| **FR-33** | When PNJ's price is stale (`isStale`, FR-15a), the gap carries the same `⚠️ not updated today` notice the Vietnam section uses. The gap is still computed and shown — only labelled. |
 
 ---
 
@@ -144,6 +145,22 @@ price you would actually pay — and the section directly above shows both buy a
 leaving it unstated would be ambiguous. The USD rate is shown because it is the volatile input:
 without it, a bad rate is indistinguishable from a real market move. 💵 rather than 🕐 marks it
 as a value, not a timestamp. The theoretical price is computed but deliberately not displayed.
+
+When PNJ's price is stale, the gap says so too (**FR-33**), using the same wording as the
+Vietnam section so both plainly refer to one fact:
+
+```
+📊 Vietnam vs World — SJC sell
++3.381.450 ₫   (+2.40%)  ⚠️ not updated today
+💵 USD 26.380 (Vietcombank)
+```
+
+This matters more than it first appears. The gap compares a **stale** Vietnamese price against a
+**live** world price, so it drifts while Vietnamese counters are shut even though nothing in
+Vietnam changed. A 1% world move over a weekend shifts the gap by ~1.4M ₫ — about 42% of it,
+the same order as the futures distortion FR-28 already flags. The Vietnam section's own warning
+does not convey this: "the VN price is old" and "the gap is distorted" are different claims, and
+only the second one affects the number being read.
 
 Each price section carries **its own** timestamp, because the two sources update on different clocks (Trap 3). Weekend example, where the divergence is the whole point:
 
@@ -466,3 +483,5 @@ None of these blocks implementation.
 | Sell-side gap displayed, buy-side computed but hidden | The owner tracks what he would actually pay, which is the sell side. The buy side is retained because it is a free correctness test — it should sit near parity, and does not when the rate is wrong (FR-32). |
 | Theoretical price not displayed | The owner does not want it; the gap alone is the number of interest. The USD rate *is* shown, because it is the volatile input and a bad rate would otherwise be indistinguishable from a market move. |
 | Formula constants hardcoded, not configurable | `+1`, `×1.01` and `+40.000` are domain facts that change with tax policy roughly once a year, not deployment settings. Three more validated env vars would add a typo surface that silently skews the headline number. |
+| Gap computed normally when PNJ is stale, but labelled | Decided 2026-08-18, resolving BUG-026. Suppressing the gap at weekends would remove the number on the days the owner is most likely to be looking. Showing it unlabelled would present a figure distorted by up to 42% as though it were current. Computing and labelling keeps the number available and honest — the same trade FR-28 already makes for the futures fallback. |
+| The gap's warning keyed to `isStale`, not to "is it a weekend" | Weekends are only the most common cause. PNJ's observed quote times (09:59, 13:17) both fall after the 09:00 push, so a weekday push may also read yesterday's Vietnamese price. Keying the label to the actual staleness flag covers both without special-casing the calendar. |

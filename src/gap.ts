@@ -90,5 +90,8 @@ export function computeGap(
     // FR-28. The futures basis runs ~$50, which moves the gap ~1.6M ₫ (about 40%), so a
     // gap derived from the fallback price is flagged rather than passed off as spot-based.
     fromFallbackPrice: world.source === "yahoo-fallback",
+    // FR-33. Carried from the Vietnam price rather than derived from the calendar: weekends
+    // are the usual cause of staleness, not the only one.
+    fromStalePrice: vietnam.isStale,
   };
 }
