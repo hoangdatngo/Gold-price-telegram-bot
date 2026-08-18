@@ -381,7 +381,9 @@ Dev dependencies are separate and do not count against that rule: `typescript`, 
 
 No disk writes, no absolute paths, no persisted state — threshold alerts were the only feature that would have needed it, and they are out of scope (N1). All config is environment variables, and long polling needs no inbound port.
 
-Deploying later is: push the repo, set the same env vars, set the start command. The README must note that `--env-file` is dropped on hosts that inject env vars directly.
+Deploying later is: push the repo, set the same env vars, and run `npm start`. The start command uses `--env-file-if-exists`, so the same command serves both local development and a host that injects variables directly — there is no deploy-time edit to remember.
+
+Two constraints the README spells out: the service must be a **background worker**, since a sleeping web tier would suspend a bot that receives no inbound traffic and the scheduled push would never fire; and `.node-version` pins Node 24, because native TypeScript execution requires it and several hosts ignore `engines`.
 
 ---
 

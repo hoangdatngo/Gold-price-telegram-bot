@@ -126,10 +126,17 @@ There is nothing to change in the code. Long polling needs no public URL and no 
 and the bot writes nothing to disk.
 
 1. Push the repo to GitHub.
-2. Point Railway / Render / Fly at it.
+2. Point Railway / Render / Fly at it, as a **background worker** — not a web service. This bot
+   receives no inbound traffic, so a tier that sleeps idle web services would suspend it and the
+   scheduled push would simply never arrive, with nothing to signal it.
 3. Set the same environment variables in the host's dashboard.
-4. Set the start command to **`node src/index.ts`** — **drop `--env-file=.env`**, because the
-   host injects the variables itself and there is no `.env` file to read.
+4. Build command `npm ci`, start command `npm start`. No change needed: `start` uses
+   `--env-file-if-exists`, so it reads `.env` locally and falls back to the host's injected
+   variables when there isn't one.
+
+`.node-version` pins Node 24, which is required — this project executes TypeScript with no build
+step, and that only works on 24+. `engines` alone is not enough, because several hosts ignore it
+and read `.node-version` instead, defaulting to an older Node where startup fails.
 
 > **Run exactly one instance.** Telegram long polling does not tolerate two processes on the
 > same token — they fight over updates, and the symptom is messages arriving erratically or
