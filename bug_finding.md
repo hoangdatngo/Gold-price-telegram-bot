@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 0 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -13,6 +13,7 @@
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
 | BUG-004 | Nit | T0 | No `.gitattributes`; line-ending behaviour depends on each machine's config | 2026-08-18 |
+| BUG-019 | Minor | T8 | Fault injection cannot reach the live bot; one tick rests on inference, not observation | 2026-08-18 |
 
 ## Resolved
 
@@ -781,3 +782,43 @@ explicit stop. Destroying is preferable: it is explicit, and it does not depend 
 else holding the loop open.
 
 **Re-verify T2's Ctrl+C box after fixing** — it is the box this broke.
+
+---
+
+### BUG-019 · Fault injection cannot reach the live bot
+
+- **Severity:** Minor (coverage limitation, and one tick weaker than it reads)
+- **Status:** Open
+- **Task:** T8
+- **Requirement:** FR-23, AC-8, AC-9
+- **File:** `src/index.ts:20` — `getSnapshot({ timezone: config.timezone })`
+
+**Expected.** T8's verify box *"Bot still alive and responsive after every case above"* means
+the running bot answered `/price` while a source was down.
+
+**Actual.** It was ticked on inference. `priceMessage()` calls `getSnapshot` with no
+`fetchFn`, so production always uses the global `fetch` and there is no seam to inject a
+fault through. The live bot was never observed replying with a source down.
+
+What *was* directly observed is strong, and the composition follows deductively rather than
+by guesswork:
+
+- `getSnapshot` never rejects — all 64 fault combinations, tested
+- `formatMessage` always returns a message — tested
+- the bot starts and stays running — observed
+- `/price` replies — observed on device in T6, with healthy sources
+
+So the conclusion is sound. But "verified" should mean observed, and this one is derived.
+
+**The trade-off I understated.** T8's commit presents the switch from URL-editing to fetch
+injection as a clean win. It is not: injection buys permanent regression tests and removes
+the revert hazard, and it *gives up* the one thing URL-editing could do — break the live
+process. Recording that so the next person does not assume the live path is covered.
+
+**Reproduce.** `grep -n "getSnapshot(" src/index.ts` — no `fetchFn` argument, so nothing
+can substitute a failing transport at runtime.
+
+**Suggested fix.** Do not add a production injection seam purely for testing; that trades a
+real design for a test convenience. Close it in T9 instead — AC-8 and AC-9 already require
+pointing a URL at a bad host and confirming a reply arrives, done live and reverted within
+that task. Re-tick T8's FR-23 box then, or leave the reasoning above standing as the record.
