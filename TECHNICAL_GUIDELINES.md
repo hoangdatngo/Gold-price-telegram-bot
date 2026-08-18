@@ -5,7 +5,7 @@
 | **Status** | Active |
 | **Last updated** | 2026-08-18 |
 | **Applies to** | `D:\Gold-price-telegram-bot` |
-| **Companion docs** | [`PRD.md`](./PRD.md) — what & why<br>[`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md) — task breakdown, T0–T9 |
+| **Companion docs** | [`PRD.md`](./PRD.md) — what & why<br>[`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md) — task breakdown, T0–T10 |
 
 > **Read `PRD.md` first.** That document defines *what* we're building and *why*, and owns all product decisions, functional requirements (FR-*), and acceptance criteria (AC-*). This document defines *how* we build it: stack, architecture, conventions, and workflow. Where the two overlap, the PRD wins on behaviour and this doc wins on implementation.
 
@@ -71,18 +71,21 @@ Type stripping removes annotations without rewriting code, so any TypeScript fea
 
 ```mermaid
 flowchart TD
-    U[Telegram user] -->|/price| BOT
+    U[Telegram user] -->|/price · /gap| BOT
     CRON[node-cron<br/>SCHEDULE_CRON in TIMEZONE] -->|scheduled push| BOT
 
     BOT[index.ts<br/>grammY long polling] --> FMT[format.ts]
 
     FMT -->|Promise.allSettled| W[sources/world.ts]
     FMT -->|Promise.allSettled| V[sources/vietnam.ts]
+    FMT -->|Promise.allSettled| FX[sources/fx.ts]
 
     W -->|primary| GA[(gold-api.com<br/>spot XAU/USD)]
     W -->|fallback + day change| YH[(Yahoo GC=F)]
     V --> PNJ[(PNJ edge-api<br/>SJC bar @ HCM)]
+    FX --> VCB[(Vietcombank<br/>USD sell rate)]
 
+    FMT --> GAP[gap.ts<br/>import parity, pure maths]
     FMT --> KB[keyboard.ts<br/>TradingView + Refresh]
     KB --> BOT
     BOT -->|HTML message| U
@@ -96,7 +99,7 @@ Long polling only — no webhook, no public URL, no inbound port. This works ide
 D:\Gold-price-telegram-bot\
 ├─ PRD.md                     product source of truth
 ├─ TECHNICAL_GUIDELINES.md    this document
-├─ DEVELOPMENT_PLAN.md        task breakdown T0–T9
+├─ DEVELOPMENT_PLAN.md        task breakdown T0–T10
 ├─ bug_finding.md             review findings (created by /review)
 ├─ README.md                  setup + run instructions
 ├─ package.json
@@ -114,13 +117,19 @@ D:\Gold-price-telegram-bot\
    ├─ config.ts               env parsing + validation, fail fast
    ├─ types.ts                shared domain types
    ├─ format.ts               orchestrates fetches, composes the message
+   ├─ gap.ts                  import-parity maths (PRD §4.4) — pure, no HTTP
    ├─ keyboard.ts             inline keyboard
+   ├─ messages.ts             every reply string the bot sends
    ├─ scheduler.ts            cron push
+   ├─ telegram-errors.ts      the one error we swallow, plus startup diagnostics
    └─ sources\
+      ├─ http.ts              shared getJson: timeout + User-Agent in one place
       ├─ world.ts             gold-api primary, Yahoo fallback
       ├─ world.test.ts        colocated tests
       ├─ vietnam.ts           PNJ, masp === "SJC", ×10,000, updateDate
-      └─ vietnam.test.ts
+      ├─ vietnam.test.ts
+      ├─ fx.ts                Vietcombank USD sell rate
+      └─ fx.test.ts
 ```
 
 Tests live next to the code they test, not in a separate `test/` tree.
@@ -130,13 +139,14 @@ Tests live next to the code they test, not in a separate `test/` tree.
 One direction of dependency, no cycles:
 
 ```
-index.ts  →  format.ts  →  sources/*.ts
-     ↘         ↘
-    scheduler  keyboard        (all may read config.ts and types.ts)
+index.ts  →  format.ts  →  sources/*.ts   (world, vietnam, fx)
+     ↘         ↘   ↘
+    scheduler  keyboard  gap.ts    (all may read config.ts and types.ts)
 ```
 
 - `sources/*` know about HTTP and upstream JSON. They know **nothing** about Telegram or message formatting.
 - `format.ts` knows about domain types and presentation. It performs no HTTP of its own.
+- `gap.ts` knows only arithmetic over domain types — no HTTP, no formatting, no Telegram. Keeping the PRD §4.4 formula in a pure function is what lets Trap 4 be tested against fixed numbers instead of a live market.
 - `index.ts` is the only file that touches the grammY `Bot` instance.
 - `config.ts` and `types.ts` are leaves — they import nothing from the project.
 
@@ -177,10 +187,37 @@ export type VietnamPrice = {
   isStale: boolean;
 };
 
-/** Either half may be null; the message must still render — FR-15c, FR-22. */
+/** USD/VND from Vietcombank, for the §4.4 gap. See PRD Trap 4, FR-29. */
+export type FxRate = {
+  /** Vietcombank's SELL rate — what an importer pays for dollars. Never the interbank rate. */
+  rate: number;
+  /** Only one source, deliberately: a substituted rate would be worse than none (FR-22a). */
+  source: "vcb-sell";
+  /** From `UpdatedDate`, which IS ISO-8601 — unlike PNJ's field. See PRD §6. */
+  asOf: Date;
+};
+
+/** Import-parity comparison. See PRD §4.4, FR-27, FR-32. */
+export type GoldGap = {
+  /** VND per lượng the formula implies. Computed, never displayed. */
+  theoretical: number;
+  /** Displayed: PNJ sell minus theoretical, and the same as a percentage. */
+  sellGap: number;
+  sellGapPct: number;
+  /** NOT displayed. The correctness guard — should sit near parity (FR-32, Trap 4). */
+  buyGap: number;
+  buyGapPct: number;
+  /** The rate used, so the message can show which number produced this. */
+  rate: number;
+  /** True when `price` came from the Yahoo futures fallback, which skews the gap ~40% (FR-28). */
+  fromFallbackPrice: boolean;
+};
+
+/** Any part may be null; the message must still render — FR-15c, FR-22, FR-22a. */
 export type PriceSnapshot = {
   world: WorldPrice | null;
   vietnam: VietnamPrice | null;
+  fx: FxRate | null;
 };
 ```
 
@@ -265,7 +302,7 @@ npm test          # node --test "src/**/*.test.ts"
 
 > **Gotcha:** `node --test src/` silently matches no `.ts` files. The glob form is required. Verified on this machine.
 
-**Types cannot catch the PRD's three traps** — a missed ×10,000 is `number` either way, spot and futures are both `number`, and a misparsed date is still a `Date`. Tests are the only defence. These cases are mandatory:
+**Types cannot catch the PRD's four traps** — a missed ×10,000 is `number` either way, spot and futures are both `number`, a misparsed date is still a `Date`, and a gap computed from the wrong exchange rate is a perfectly ordinary `number` that happens to be wrong by 68%. Tests are the only defence. These cases are mandatory:
 
 | Test | Guards |
 |---|---|
@@ -276,6 +313,10 @@ npm test          # node --test "src/**/*.test.ts"
 | `(4437.3 - 4420.4) / 4420.4` renders `+0.38%` | FR-13, AC-10 |
 | `changePct: null` renders no day-change line | FR-18 |
 | `world: null` still renders the Vietnam section, and vice versa | FR-15c, FR-19 |
+| Gap fixture: spot `4395`, rate `26380`, sell `144_300_000` → `+3_050_590` | Trap 4, FR-27, AC-15 |
+| The gap uses spot; feeding it the futures fallback price fails the test | Trap 4, FR-28 |
+| `computeGap` returns `null` when world, vietnam **or** fx is null | FR-31 |
+| `fx: null` still renders both price sections, gap unavailable | FR-22a |
 
 **Stub the network; never hit live APIs in tests.** Tests must pass offline and must not flake because gold moved. Keep captured JSON fixtures from the real endpoints (the samples in PRD §6 are a good starting point) and inject them.
 

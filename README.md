@@ -141,7 +141,7 @@ and the bot writes nothing to disk.
 |---|---|
 | [`PRD.md`](./PRD.md) | What and why — requirements, data sources, the three traps, acceptance criteria |
 | [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) | How — stack, architecture, conventions, testing |
-| [`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md) | Task breakdown T0–T9 and progress |
+| [`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md) | Task breakdown T0–T10 and progress |
 | [`bug_finding.md`](./bug_finding.md) | Review findings, open and resolved |
 | `/gold-bot-check` | Skill that verifies the three upstream sources are live |
 

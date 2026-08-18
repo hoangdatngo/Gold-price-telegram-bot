@@ -6,7 +6,7 @@
 | **Last updated** | 2026-08-18 |
 | **Owner** | hoangdatngo1@gmail.com |
 | **Repo** | `D:\Gold-price-telegram-bot` (greenfield — empty at time of writing) |
-| **Companion docs** | [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) — stack, architecture, conventions<br>[`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md) — task breakdown, T0–T9 |
+| **Companion docs** | [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) — stack, architecture, conventions<br>[`DEVELOPMENT_PLAN.md`](./DEVELOPMENT_PLAN.md) — task breakdown, T0–T10 |
 
 > This document is the single source of truth for the project. When a decision changes, change it here first. Section 13 records *why* each decision was made so it doesn't get relitigated.
 >
@@ -20,7 +20,7 @@ A personal Telegram bot that reports the current gold price on demand and pushes
 
 **Problem.** Checking gold prices means opening a browser, loading a site, and finding the number — and the world price and the Vietnamese domestic price live on different sites entirely. There's no single glanceable view, and no way to be told the price without going to look for it.
 
-**Outcome.** One Telegram message shows both prices side by side. It arrives automatically each morning, can be pulled on demand at any time, and is one tap away from a full chart.
+**Outcome.** One Telegram message shows both prices side by side, plus how far the Vietnamese price sits above world import parity (§4.4). It arrives automatically each morning, can be pulled on demand at any time, and is one tap away from a full chart.
 
 **Audience.** Single user (the owner). Not a multi-tenant product.
 
@@ -35,6 +35,7 @@ A personal Telegram bot that reports the current gold price on demand and pushes
 - G3 — One tap from the message to the TradingView gold chart.
 - G4 — Stay useful when a data source is down.
 - G5 — Run locally today, deploy to a cloud host later without a rewrite.
+- G6 — Show how far the Vietnamese price sits above world import parity, so the comparison the owner actually cares about does not have to be done by hand.
 
 **Non-goals**
 
@@ -52,6 +53,7 @@ A personal Telegram bot that reports the current gold price on demand and pushes
 2. **Ad-hoc check.** The owner sends `/price` mid-day and gets a current reading immediately.
 3. **Drill down.** A number looks interesting; the owner taps *View on TradingView* and reads the chart.
 4. **Re-check without retyping.** The owner taps *Refresh* on an existing message to update it in place.
+5. **Check the gap.** The owner sends `/gap` and sees how far PNJ's price sits above world import parity, without doing the currency and unit conversion by hand.
 
 ---
 
@@ -83,6 +85,35 @@ A personal Telegram bot that reports the current gold price on demand and pushes
 | **FR-10** | The pushed message is identical in content and keyboard to a `/price` reply. |
 | **FR-11** | If scheduling is enabled but `CHAT_ID` is missing, the bot logs a warning and starts anyway. It must not crash. |
 
+### 4.4 Vietnam–world gap
+
+The owner's primary interest is not either price alone but the distance between them: how far
+PNJ's quote sits above what a lượng *would* cost if gold were bought at the world price and
+imported. The conventional Vietnamese import-parity formula:
+
+```
+theoretical = [(spot + 1) × 1.01 ÷ 0.82945 × usdRate] + 40.000 ₫
+gap         = PNJ SJC sell − theoretical
+```
+
+| Term | Meaning |
+|---|---|
+| `+ 1` | ~$1/oz shipping and insurance |
+| `× 1.01` | 1% import duty |
+| `÷ 0.82945` | troy ounce → lượng. 1 lượng = 37.5 g, 1 oz = 31.1035 g, so the ratio is 0.8294261; `0.82945` is the conventional rounding and is the figure we use |
+| `× usdRate` | Vietcombank **sell** rate (§6, and Trap 4 for why this specific rate) |
+| `+ 40.000 ₫` | fabrication |
+
+| ID | Requirement |
+|---|---|
+| **FR-26** | `/gap` replies with the gap section (§5) and the inline keyboard. |
+| **FR-27** | The gap is `PNJ SJC sell − theoretical`, computed by the formula above, and shown in ₫ and as a percentage of the theoretical price. |
+| **FR-28** | The **spot** price is used. The Yahoo futures fallback price must never silently produce a gap — see Trap 4. |
+| **FR-29** | The USD/VND rate is Vietcombank's sell rate, displayed alongside the gap and attributed to Vietcombank. |
+| **FR-30** | The gap section also appears in the `/price` message, and therefore in the scheduled push, which reuses it (FR-10). |
+| **FR-31** | The gap needs all three of world price, Vietnam price and USD rate. If any is unavailable the gap renders as unavailable while every other section still renders. |
+| **FR-32** | The **buy-side** gap is computed as a correctness guard and logged when implausible, but is not displayed. It is the check that catches a broken exchange rate (Trap 4). |
+
 ---
 
 ## 5. Message specification
@@ -102,9 +133,19 @@ Buy   141.200.000 ₫
 Sell  144.200.000 ₫
 per lượng
 🕐 17/08/2026 13:17 · PNJ
+
+📊 Vietnam vs World — SJC sell
++3.050.590 ₫   (+2.16%)
+💵 USD 26.380 (Vietcombank)
 ```
 
-Each section carries **its own** timestamp, because the two sources update on different clocks (Trap 3). Weekend example, where the divergence is the whole point:
+The gap heading names *SJC sell* because the figure is measured against PNJ's sell quote — the
+price you would actually pay — and the section directly above shows both buy and sell, so
+leaving it unstated would be ambiguous. The USD rate is shown because it is the volatile input:
+without it, a bad rate is indistinguishable from a real market move. 💵 rather than 🕐 marks it
+as a value, not a timestamp. The theoretical price is computed but deliberately not displayed.
+
+Each price section carries **its own** timestamp, because the two sources update on different clocks (Trap 3). Weekend example, where the divergence is the whole point:
 
 ```
 🇻🇳 Vietnam — SJC bar @ PNJ (hochiminh)
@@ -123,6 +164,7 @@ per lượng
 | **FR-15a** | When PNJ's `updateDate` is not today in `TIMEZONE`, the Vietnam section is marked with a `⚠️ not updated today` notice. |
 | **FR-15b** | The Vietnam section is labelled as PNJ's quote for SJC bars, naming the branch from `chinhanh` — not as an official SJC price. |
 | **FR-15c** | A section whose source failed renders as unavailable; the other section still renders. |
+| **FR-15d** | The gap is signed: `+` means Vietnamese gold is the more expensive side. The sign alone carries the direction, so no explanatory line is needed. |
 
 Labels are English. Content values (e.g. *lượng*) stay Vietnamese where that is the correct term.
 
@@ -144,6 +186,7 @@ All three were called live and confirmed working, most recently on **2026-08-17*
 | **gold-api.com** | `GET https://api.gold-api.com/price/XAU` | Spot XAU/USD (displayed price) | None |
 | **Yahoo Finance** | `GET https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=1d&range=1d` | Day change % + price fallback | None |
 | **PNJ** | `GET https://edge-api.pnj.io/ecom-frontend/v1/get-gold-price` | Vietnamese gold — **PNJ's own counter prices**, including its quote for SJC-brand bars | None |
+| **Vietcombank** | `GET https://www.vietcombank.com.vn/api/exchangerates?date=now` | USD/VND **sell** rate, for the §4.4 gap | None |
 
 **Observed shapes**
 
@@ -164,9 +207,31 @@ All three were called live and confirmed working, most recently on **2026-08-17*
   "chinhanh": "hochiminh",              // branch — prices are region-specific
   "updateDate": "17/08/2026 13:17:24"   // PNJ's own quote time, NOT our fetch time
 }
+
+// Vietcombank — observed live 2026-08-18
+{
+  "Count": 20,
+  "UpdatedDate": "2026-08-18T10:24:25+07:00",   // real ISO-8601 with offset, unlike PNJ's
+  "Data": [
+    { "currencyCode":"USD", "currencyName":"US DOLLAR",
+      "cash":"25970.00", "transfer":"26000.00", "sell":"26380.00" }
+    // ...19 more currencies
+  ]
+}
 ```
 
-### 6.1 Two implementation traps
+Two shape details in the Vietcombank response that will bite if missed:
+
+- **The rates are strings**, not numbers. `"26380.00"` must be converted before validation —
+  a numeric guard applied straight to the raw field rejects every valid response.
+- **`UpdatedDate` is genuine ISO-8601 with an offset**, so `new Date()` parses it correctly.
+  This is the opposite of PNJ's `updateDate` (Trap 3), and the resemblance is a trap in itself:
+  do not "fix" it by routing it through the custom `DD/MM/YYYY` parser.
+
+`cash` and `transfer` are Vietcombank's **buy** rates; `sell` is what it charges to sell you
+dollars, and is the rate the §4.4 formula requires.
+
+### 6.1 Four implementation traps
 
 > **TRAP 1 — PNJ units.** Values are in units of **10,000 VND per lượng**. `14400` means `144,000,000 ₫`. Multiply by 10,000 when formatting.
 > A missed multiplier yields `14,400 ₫`, which is wrong by four orders of magnitude but still *looks* like a price. Guard this in review and in testing (§10, AC-4).
@@ -180,6 +245,33 @@ All three were called live and confirmed working, most recently on **2026-08-17*
 > 2. **Freshness.** The envelope carries `updateDate`, PNJ's own quote time. Observed `15/08/2026 09:21` when fetched on Sunday 16/08, then `17/08/2026 13:17` on Monday 17/08 — Vietnamese gold counters do not quote at weekends, so the figure can be a day or two old while the world price keeps moving.
 >
 > **Never stamp the Vietnam section with our fetch time.** Render PNJ's `updateDate` verbatim, and flag it when it is not today (FR-15a). Using a single shared timestamp for both sections would assert the VND price is live when it is not — the whole message would read as current on a Sunday morning.
+
+> **TRAP 4 — the gap amplifies every input error.** The §4.4 gap is a small difference between
+> two large numbers, so a small error in either input becomes a large error in the result. This
+> is invisible in code review: every candidate produces a plausible-looking figure.
+>
+> Measured live on 2026-08-18 (spot $4,395.00, PNJ sell 144.300.000 ₫):
+>
+> | USD rate | Rate | Resulting gap |
+> |---|---|---|
+> | **Vietcombank sell** ← what we use | 26,380 | 3.050.590 ₫ |
+> | Yahoo `USDVND=X` interbank | 26,200 | 3.975.822 ₫ |
+> | Vietcombank transfer | 26,000 | 5.046.693 ₫ |
+>
+> **A 1.46% spread in the exchange rate moves the gap by 68% of its own size.** Two rules follow:
+>
+> 1. **Use Vietcombank's sell rate.** Import parity means what an importer actually pays for
+>    dollars, which is the sell rate — not the interbank rate nobody transacts at.
+> 2. **Use spot, never the futures fallback.** If gold-api is down and the Yahoo futures price
+>    (FR-17) reached the formula, today's $50 basis would shift the gap by ~1.6M ₫ — around 40%.
+>    The gap must be flagged when derived from the fallback price (FR-28).
+>
+> **The built-in check.** With the correct rate, PNJ's **buy** price lands within **0.04%** of
+> theoretical parity — the market prices the buy side at parity, and the ~3M ₫ seen on the sell
+> side is almost entirely PNJ's own bid–ask spread. Yahoo's rate would put the buy side ~1.0M ₫
+> off, an error that would masquerade as a genuine premium. So the buy-side gap is a free
+> correctness test: compute it, and treat a large value as a broken rate rather than a market
+> move (FR-32). It is the same defensive instinct as Trap 1's magnitude guard.
 
 ### 6.2 Rejected sources — do not revisit
 
@@ -196,13 +288,14 @@ Both look plausible on paper. Both were tried and fail.
 
 | ID | Requirement |
 |---|---|
-| **FR-16** | Both sources are fetched with `Promise.allSettled` — one failure never blocks the other. |
+| **FR-16** | All three sources are fetched with `Promise.allSettled` — one failure never blocks the others. |
 | **FR-17** | If gold-api fails, fall back to the Yahoo price, labelled as futures. |
 | **FR-18** | If Yahoo fails, show spot with no day change. |
 | **FR-19** | If PNJ fails, render the world section and mark Vietnam unavailable. |
 | **FR-20** | Every fetch uses `AbortSignal.timeout(8000)`. A hung request must never stall a reply. |
 | **FR-21** | Every fetch sends a browser-like `User-Agent`. Yahoo is unreliable without one. |
 | **FR-22** | A reply is **always** produced. Total source failure yields an explanatory message, not silence and not a crash. |
+| **FR-22a** | If Vietcombank fails, the world and Vietnam sections still render and only the gap is marked unavailable. There is no fallback to a different exchange rate: a substituted rate would move the gap by more than the gap itself is worth (Trap 4), so no number is better than a wrong one. |
 
 ---
 
@@ -234,20 +327,30 @@ D:\Gold-price-telegram-bot\
    ├─ config.ts           read + validate env, fail fast on missing token
    ├─ types.ts            shared domain types
    ├─ format.ts           compose the HTML message
+   ├─ gap.ts              §4.4 import-parity maths — pure, no HTTP
    ├─ keyboard.ts         inline keyboard (TradingView + Refresh)
+   ├─ messages.ts         every reply string the bot sends
    ├─ scheduler.ts        cron push
+   ├─ telegram-errors.ts  the one Telegram error we swallow, and startup diagnostics
    └─ sources\
+      ├─ http.ts          shared getJson — timeout and User-Agent in one place
       ├─ world.ts         gold-api primary, Yahoo fallback, day-change calc
-      └─ vietnam.ts       PNJ, selects masp === "SJC", ×10,000, reads updateDate
+      ├─ vietnam.ts       PNJ, selects masp === "SJC", ×10,000, reads updateDate
+      └─ fx.ts            Vietcombank USD sell rate for the gap
 ```
 
 Tests are colocated as `*.test.ts` beside the modules they cover.
 
 Each source module exports one async function returning a normalised object and throws on failure, leaving the caller to decide how to degrade:
 
-- `world.js` → `{ price, changePct, changeAbs, source, asOf }`
-- `vietnam.js` → `{ buy, sell, label, branch, updatedAt, isStale }`
+- `world.ts` → `{ price, changePct, source, asOf }`
+- `vietnam.ts` → `{ buy, sell, label, branch, updatedAt, isStale }`
   - `branch` from `chinhanh`; `updatedAt` parsed from `updateDate` (format `DD/MM/YYYY HH:mm:ss`, Asia/Ho_Chi_Minh — **not** ISO, so parse it explicitly rather than passing it to `new Date()`); `isStale` true when `updatedAt` is not today in `TIMEZONE`.
+- `fx.ts` → `{ rate, source, asOf }`
+  - `rate` is Vietcombank's USD **sell** rate, converted from the string the API returns; `asOf` from `UpdatedDate`, which unlike PNJ's field *is* ISO-8601 and parses correctly with `new Date()`.
+
+`gap.ts` is not a source — it performs no HTTP. It is pure domain maths over the three results
+above, returning `null` whenever any of them is missing (FR-31).
 
 ### 7.1 Dependencies — exactly two at runtime
 
@@ -311,12 +414,17 @@ The build is done when all of these pass.
 | **AC-11** | The Vietnam section is attributed to PNJ and its branch — it must not read as an official SJC price. |
 | **AC-12** | The Vietnam timestamp equals PNJ's `updateDate`, not our fetch time. Verify by comparing the message against the raw `updateDate` in the API response. |
 | **AC-13** | Run `/price` on a Sunday (or stub `updateDate` to a past date): the Vietnam section shows the older date **and** the `⚠️ not updated today` notice, while the world section still shows a current time. |
+| **AC-14** | `/gap` returns a signed gap in ₫ and %, with the Vietcombank USD rate shown beside it. |
+| **AC-15** | The gap arithmetic matches the §4.4 formula computed independently. Fixed check: spot `4395.00`, rate `26380`, PNJ sell `144.300.000` → theoretical `141.249.410 ₫`, gap `+3.050.590 ₫` (+2.16%). |
+| **AC-16** | With Vietcombank unreachable, `/price` still renders the world and Vietnam sections and marks only the gap unavailable (**FR-22a**). |
+| **AC-17** | The internal buy-side gap sits within a few percent of parity against live data. A large value means a broken rate or changed constant, not a market move (**FR-32**, Trap 4). |
+| **AC-18** | A gap derived from the Yahoo futures fallback price is flagged rather than presented as if it came from spot (**FR-28**). |
 
 ---
 
 ## 11. Out of scope / possible future work
 
-Deferred, not rejected: threshold alerts (`/alert 4500`), price history and sparklines, additional currencies, gold/silver ratio, webhook mode. Each would need this PRD updated before work starts.
+Deferred, not rejected: threshold alerts (`/alert 4500`), **alerts on the gap crossing a level**, **historical gap tracking**, **displaying the buy-side gap or the theoretical price**, price history and sparklines, additional currencies, gold/silver ratio, webhook mode. Each would need this PRD updated before work starts.
 
 ---
 
@@ -349,6 +457,12 @@ None of these blocks implementation.
 | Two runtime dependencies only | Node 24 covers `fetch` and `.env` natively. |
 | TypeScript over JavaScript | Decided 2026-08-18. Not for the traps — types catch none of the three, since a missed ×10,000 is still `number` and `Invalid Date` is still `Date`. Chosen for the *degradation matrix*: `changePct`, `world` and `vietnam` are all independently nullable (FR-16 to FR-19), and `strictNullChecks` enforces every combination. Node 24 runs `.ts` with no build step, so the cost is one dev dependency. |
 | `tsc --noEmit` is mandatory | Node strips types without checking them — verified by running `const x: number = "string"` to completion. Without the typecheck step the annotations are decoration. |
-| `node:test` over Vitest | Zero dependencies and runs `.ts` natively. Tests, not types, are what guard the three traps. |
+| `node:test` over Vitest | Zero dependencies and runs `.ts` natively. Tests, not types, are what guard the traps. |
 | Biome over ESLint + Prettier | One dev dependency instead of roughly five, native TypeScript support, proportional to a seven-file project. |
 | Refresh button included | Cheap to add and makes the message feel live rather than a stale snapshot. |
+| Vietnam–world gap added (§4.4) | Decided 2026-08-18. The owner's actual habit is comparing the two prices, which the original message left as manual mental arithmetic across two currencies and two weight units. Formula supplied by the owner and confirmed against live data. |
+| Vietcombank **sell** rate, not Yahoo or interbank | Import parity means what an importer actually pays for dollars. Corroborated empirically: at the VCB sell rate PNJ's buy price sits within 0.04% of theoretical parity, while Yahoo's interbank rate puts it ~1.0M ₫ off — an error that would read as a genuine premium. See Trap 4. |
+| No fallback exchange rate | Every other source degrades to a substitute; this one must not. A 1.46% rate difference moves the gap by 68% of its own size, so a fallback rate would produce a confidently wrong headline number. Marking the gap unavailable is the honest failure (FR-22a). |
+| Sell-side gap displayed, buy-side computed but hidden | The owner tracks what he would actually pay, which is the sell side. The buy side is retained because it is a free correctness test — it should sit near parity, and does not when the rate is wrong (FR-32). |
+| Theoretical price not displayed | The owner does not want it; the gap alone is the number of interest. The USD rate *is* shown, because it is the volatile input and a bad rate would otherwise be indistinguishable from a market move. |
+| Formula constants hardcoded, not configurable | `+1`, `×1.01` and `+40.000` are domain facts that change with tax policy roughly once a year, not deployment settings. Three more validated env vars would add a typo surface that silently skews the headline number. |

@@ -2,16 +2,16 @@
 
 | | |
 |---|---|
-| **Status** | Complete |
+| **Status** | T0–T9 complete · T10 ready to execute |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
-| **Total** | 10 tasks · 144 checkpoints · ~12 hours |
+| **Total** | 11 tasks · 171 checkpoints · ~14.5 hours |
 | **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
 
 ### Overall progress
 
 ```
-████████████████████  100%   144/144
+████████████████░░░░  84%   144/171
 ```
 
 | Phase | Progress | Done |
@@ -22,6 +22,7 @@
 | 3 · Presentation | `██████████` | 35/35 |
 | 4 · Scheduling | `██████████` | 12/12 |
 | 5 · Hardening | `██████████` | 24/24 |
+| 6 · Vietnam–world gap | `░░░░░░░░░░` | 0/27 |
 
 ---
 
@@ -71,14 +72,19 @@ flowchart TD
     T6 --> T8[T8 · Degradation hardening]
     T7 --> T9[T9 · README + final sweep]
     T8 --> T9
+    T9 --> T10[T10 · Vietnam–world gap]
 
     style T2 fill:#2d5016,color:#fff
     style T6 fill:#2d5016,color:#fff
+    style T10 fill:#5c3a00,color:#fff
 ```
 
 **T3 and T4 are independent** — do them in either order, or batch them in one sitting if you have a long block free. Everything else is strictly sequential.
 
 The two green nodes are the milestones worth stopping to enjoy: T2 is a bot that talks to you, T6 is the actual product.
+
+T10 was added after the original ten shipped, so it sits on a completed base rather than in the
+original walking-skeleton flow. It is the amber node because it carries Trap 4 — see PRD §6.1.
 
 ---
 
@@ -461,6 +467,65 @@ T5 proved degradation against fixtures. This proves it against the running bot �
 
 ---
 
+# Phase 6 — Vietnam–world gap
+
+## T10 · The gap ⚠️
+
+**~2.5 h** · depends on: T9 · adds **Trap 4**
+
+```
+░░░░░░░░░░░░░░░░░░░░  0%   0/27
+```
+
+The feature the owner actually wants: how far PNJ's price sits above world import parity.
+**Read PRD §4.4 and Trap 4 before starting.** The formula is arithmetically trivial; what is
+not trivial is that the result amplifies input error — a 1.46% difference in the exchange rate
+moves the gap by 68% of its own size, and every wrong answer still looks like a plausible price.
+
+```
+theoretical = [(spot + 1) × 1.01 ÷ 0.82945 × usdRate] + 40.000 ₫
+gap         = PNJ SJC sell − theoretical
+```
+
+**Build**
+
+- [ ] `src/sources/fx.ts` — `fetchUsdVndRate()` from `https://www.vietcombank.com.vn/api/exchangerates?date=now`, selecting `Data[]` where `currencyCode === "USD"` and reading **`sell`** (**FR-29**)
+- [ ] Rates arrive as **strings** — `Number()` before validating, or every valid response is rejected
+- [ ] `asOf` from `UpdatedDate`, which **is** ISO-8601 — `new Date()` is correct here, unlike PNJ's field. Comment why, so nobody routes it through the Trap 3 parser
+- [ ] Magnitude guard: reject a rate outside 15.000–50.000 ₫/USD
+- [ ] Reuse `getJson` from `sources/http.ts` — timeout and User-Agent come free (**FR-20**, **FR-21**)
+- [ ] `src/types.ts` — `FxRate`, `GoldGap`, and `fx: FxRate | null` on `PriceSnapshot`
+- [ ] `src/gap.ts` — `computeGap(world, vietnam, fx)`, pure maths, no HTTP. Returns `null` if **any** input is null (**FR-31**)
+- [ ] Constants named and cited, not inline magic numbers (**PRD §4.4**)
+- [ ] `fromFallbackPrice` flag when the price came from Yahoo futures (**FR-28**)
+- [ ] Buy-side gap computed and warned on when implausible, but **not displayed** (**FR-32**)
+- [ ] `src/format.ts` — `fetchUsdVndRate` as a third `Promise.allSettled` entry (**FR-16**), gap section, and a compact `formatGapMessage`
+- [ ] `src/messages.ts` — `/gap` added to `COMMANDS`, so `/help` updates itself
+- [ ] `src/keyboard.ts` — `gapKeyboard()` and `GAP_REFRESH_CALLBACK`, a **distinct** callback id so refreshing a gap message re-renders the gap
+- [ ] `src/index.ts` — `/gap` handler and its refresh callback, following the `/price` pattern exactly (answer first per **BUG-017**, swallow only `message is not modified` per **FR-8**)
+
+**Out of scope:** alerts on the gap, gap history, displaying the theoretical price or the buy-side gap, making the constants configurable.
+
+**Verify**
+
+- [ ] Test: the AC-15 fixture — spot `4395`, rate `26380`, sell `144_300_000` → theoretical `141.249.410 ₫`, gap `+3.050.590 ₫` (+2.16%)
+- [ ] Test: feeding the futures price instead of spot **fails** — the guard that makes Trap 4 real
+- [ ] Test: `computeGap` returns `null` when world, vietnam or fx is null, each in turn (**FR-31**)
+- [ ] Test: VCB fixture parses; string rates converted; missing USD row throws; implausible rate rejected; non-2xx throws; timeout and User-Agent asserted
+- [ ] Test: `fx: null` still renders both price sections with the gap unavailable (**FR-22a**)
+- [ ] Test: the buy-side guard fires on a deliberately wrong rate (**FR-32**)
+- [ ] Extend `src/degradation.test.ts` from two sources to three
+- [ ] **Mutation check** — break `÷ 0.82945` and the spot-vs-futures selection, confirm red, restore. Verify with `git diff`
+- [ ] Device: `/gap` returns a signed gap with the USD rate shown (**AC-14**)
+- [ ] Device: `/price` shows the gap section, and the 09:00 push therefore carries it (**FR-30**)
+- [ ] Live cross-check: compute the formula by hand against live VCB, gold-api and PNJ figures, and confirm the bot agrees (**AC-15**)
+- [ ] Live fault injection as in BUG-020: point the VCB URL at an invalid host, confirm `/price` degrades and `/gap` explains itself; revert and confirm with `git diff` (**AC-16**)
+- [ ] `npm run check` green
+
+**Commit:** `feat: add vietnam-world gap with vietcombank exchange rate`
+
+---
+
 ## Coverage matrix
 
 Every requirement maps to the task that delivers it. Nothing orphaned.
@@ -477,6 +542,7 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | FR-9, FR-10, FR-11 | AC-7 |
 | T8 | FR-22 end-to-end | AC-8, AC-9 |
 | T9 | — | full AC-0…AC-13 sweep |
+| T10 | FR-26, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-15d, FR-22a (+ Trap 4) | AC-14, AC-15, AC-16, AC-17, AC-18 |
 
 ---
 
@@ -490,6 +556,9 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | Two bot instances polling at once | Low | Called out in T2 and the README. Symptom is messages arriving erratically or not at all |
 | Timezone handling wrong on a cloud host | Low | Every `Intl` call takes an explicit `timeZone`; never rely on host default. T4 tests with a fixed clock |
 | `tsc` skipped, types become decoration | Low | `npm run check` gates every commit; AC-0 makes it an acceptance criterion |
+| The gap is computed from the wrong exchange rate | **High** | Trap 4. Every candidate rate yields a plausible number, so this cannot be caught by eye. The buy-side gap is the tell — it sits within 0.04% of parity when the rate is right and ~1M ₫ out when it isn't (FR-32, AC-17) |
+| The gap is computed from futures instead of spot | Medium | Would skew it ~40%. T10 carries an explicit test that fails when the fallback price reaches the formula (FR-28, AC-18) |
+| Vietcombank changes its JSON shape or blocks us | Medium | Validate before trusting, as with every source. On failure the gap alone goes unavailable — no substitute rate, because a wrong rate is worse than no number (FR-22a) |
 
 ---
 
@@ -507,4 +576,5 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
 | T8 | Degradation hardening | `████████████████████` | 10/10 | ~1 h |
 | T9 | README + sweep | `████████████████████` | 14/14 | ~1 h |
-| | **Total** | `████████████████████` | **144/144** | **~12 h** |
+| T10 | Vietnam–world gap ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/27 | ~2.5 h |
+| | **Total** | `████████████████░░░░` | **144/171** | **~14.5 h** |
