@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 1 Minor · 2 Nit |
+| **Open** | 0 Blocker · 0 Major · 0 Minor · 0 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -12,9 +12,6 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
-| BUG-021 | Minor | T9 | PRD §7 and guidelines §3.1 file trees omit three modules that exist | 2026-08-18 |
-| BUG-022 | Nit | T9 | README setup runs npm before the Windows execution-policy workaround it needs | 2026-08-18 |
-| BUG-023 | Nit | T3 | A dead primary spot source degrades with no operator log, only a changed heading | 2026-08-18 |
 
 ## Resolved
 
@@ -40,6 +37,9 @@
 | BUG-004 | Nit → Major | T0 → T9 | No `.gitattributes`; a fresh clone on Windows failed `npm run check` | 2026-08-18 |
 | BUG-019 | Minor | T8 → T9 | Live bot never observed degrading — closed by the T9 fault-injection run | 2026-08-18 |
 | BUG-020 | Major | T9 | AC-8/AC-9 ticked without live observation — since performed on the device | 2026-08-18 |
+| BUG-021 | Minor | T9 | Doc file trees omit three modules — **won't fix**, accepted by the owner | 2026-08-18 |
+| BUG-022 | Nit | T9 | README Windows note sits below the steps needing it — **won't fix** | 2026-08-18 |
+| BUG-023 | Nit | T3 | No operator log when the primary spot source dies — **won't fix** | 2026-08-18 |
 
 ---
 
@@ -901,7 +901,7 @@ disagreeing about what was verified.
 ### BUG-021 · Documented file trees omit three modules that exist
 
 - **Severity:** Minor
-- **Status:** Open
+- **Status:** **Won't fix** (decided 2026-08-18)
 - **Task:** T9 · README and final acceptance sweep
 - **File:** `PRD.md:142-150` (§7 architecture), `TECHNICAL_GUIDELINES.md:113-123` (§3.1)
 
@@ -927,12 +927,17 @@ certified the PRD as implemented, so it is the task that should have caught it.
 comment style. `TECHNICAL_GUIDELINES.md` §3.2's layering diagram also has no box for
 `sources/http.ts`; a parenthetical noting that both source modules share it would do.
 
+**Decision, 2026-08-18.** Won't fix, at the owner's call. The trees are stale by three
+entries in documents that are otherwise accurate, and nothing depends on them programmatically
+— `npm run check` reads the real filesystem, not the diagrams. Anyone confused by the omission
+is one `ls src` from the truth. Recorded so a later review does not re-raise it as new.
+
 ---
 
 ### BUG-022 · README setup runs npm before the Windows workaround it needs
 
 - **Severity:** Nit
-- **Status:** Open
+- **Status:** **Won't fix** (decided 2026-08-18)
 - **Task:** T9 · README and final acceptance sweep
 - **File:** `README.md` — "Setup" step 3 versus "Development › Windows / PowerShell"
 
@@ -955,6 +960,10 @@ window in the repo and run `npm install`.
 
 **Suggested fix.** One cross-reference line under Setup step 3, e.g. *"On Windows, if npm
 reports that running scripts is disabled, see [Windows / PowerShell](#windows--powershell)."*
+
+**Decision, 2026-08-18.** Won't fix, at the owner's call. The content is present and correct;
+only its position is suboptimal, and the sole reader of this README is the owner, who already
+knows the workaround. Recorded so a later review does not re-raise it as new.
 
 ---
 
@@ -985,7 +994,7 @@ every path the fixtures cover, which is what "verified" was supposed to mean.
 ### BUG-023 · A dead primary spot source degrades with no operator log
 
 - **Severity:** Nit
-- **Status:** Open
+- **Status:** **Won't fix** (decided 2026-08-18)
 - **Task:** T3 · World price source
 - **Requirement:** FR-17 (satisfied — this is about diagnosability, not correctness)
 - **File:** `src/sources/world.ts:85`, `src/format.ts:119`
@@ -1018,3 +1027,9 @@ console.warn("[world] gold-api unavailable, falling back to Yahoo futures:", err
 
 Worth pairing with a test asserting the warning fires, since the existing suite covers the
 returned value but not the diagnostics.
+
+**Decision, 2026-08-18.** Won't fix, at the owner's call. FR-17 is satisfied and no wrong
+value is ever shown — the relabelled heading is itself an honest signal, just one that reaches
+the reader rather than the log. For a single-user bot whose owner reads every message, that is
+adequate. Revisit if this is ever deployed somewhere nobody watches the output. Recorded so a
+later review does not re-raise it as new.
