@@ -1,0 +1,174 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { formatMessage, getSnapshot } from "./format.ts";
+import type { FetchLike } from "./sources/http.ts";
+import type { PriceSnapshot, VietnamPrice, WorldPrice } from "./types.ts";
+
+/** Fixtures only — no network, no clock dependency. */
+
+const TZ = "Asia/Ho_Chi_Minh";
+
+const WORLD: WorldPrice = {
+  price: 4377.6,
+  changePct: 0.3823,
+  source: "gold-api",
+  asOf: new Date("2026-08-17T13:17:00Z"), // 20:17 Vietnam
+};
+
+const VIETNAM: VietnamPrice = {
+  buy: 141_200_000,
+  sell: 144_200_000,
+  label: "Vàng miếng SJC 999.9",
+  branch: "hochiminh",
+  updatedAt: new Date("2026-08-17T06:17:24Z"), // 13:17 Vietnam
+  isStale: false,
+};
+
+const both: PriceSnapshot = { world: WORLD, vietnam: VIETNAM };
+const render = (s: PriceSnapshot) => formatMessage(s, { timezone: TZ, now: WORLD.asOf });
+
+// ---- Layout ------------------------------------------------------------------------
+
+test("renders both sections in the PRD §5 shape", () => {
+  const out = render(both);
+  assert.match(out, /🥇 <b>Gold Price<\/b>/);
+  assert.match(out, /🌍 <b>World — XAU\/USD<\/b>/);
+  assert.match(out, /\$4,377\.60 \/oz/);
+  assert.match(out, /Day ▲ \+0\.38%/);
+  assert.match(out, /🇻🇳 <b>Vietnam — SJC bar @ PNJ \(hochiminh\)<\/b>/);
+  assert.match(out, /per lượng/);
+});
+
+test("stamps each section with its own clock", () => {
+  const out = render(both);
+  // FR-14: world carries our fetch time, 20:17 Vietnam.
+  assert.match(out, /🕐 17\/08\/2026 20:17 \(GMT\+7\)/);
+  // FR-15: Vietnam carries PNJ's quote time, 13:17 — a different clock, deliberately.
+  assert.match(out, /🕐 17\/08\/2026 13:17 · PNJ/);
+});
+
+// ---- FR-12: number formatting -------------------------------------------------------
+
+test("VND renders in the hundred-millions, not the thousands", () => {
+  // AC-4 guard: if this reads 14.420 the x10,000 multiplier regressed upstream.
+  const out = render(both);
+  assert.match(out, /Buy {3}141\.200\.000 ₫/);
+  assert.match(out, /Sell {2}144\.200\.000 ₫/);
+  assert.ok(!out.includes("14.420 ₫"), "must not render the raw feed value");
+});
+
+test("USD carries two decimals and a thousands separator", () => {
+  assert.match(render(both), /\$4,377\.60/);
+});
+
+// ---- FR-13: day change --------------------------------------------------------------
+
+test("a negative change flips the arrow and sign", () => {
+  const out = render({ ...both, world: { ...WORLD, changePct: -0.4321 } });
+  assert.match(out, /Day ▼ -0\.43%/);
+});
+
+test("a null change omits the line entirely, with no null or NaN", () => {
+  // FR-18: omit it, never fabricate.
+  const out = render({ ...both, world: { ...WORLD, changePct: null } });
+  assert.ok(!out.includes("Day "), "the day-change line must be absent");
+  assert.ok(!/null|NaN|undefined/.test(out), "no placeholder leakage");
+});
+
+// ---- FR-17: honest labelling of the fallback ---------------------------------------
+
+test("a Yahoo fallback is labelled as futures, not as XAU/USD", () => {
+  // Trap 2 reaching the user: futures shown under a spot heading.
+  const out = render({ ...both, world: { ...WORLD, source: "yahoo-fallback" } });
+  assert.match(out, /COMEX GC=F/);
+  assert.ok(!out.includes("World — XAU/USD"), "must not claim spot when showing futures");
+});
+
+// ---- FR-15a: staleness ---------------------------------------------------------------
+
+test("a stale quote is flagged, and still shows PNJ's date rather than now", () => {
+  // AC-12 and AC-13. The weekend case: fetched Sunday, quoted Saturday.
+  const out = formatMessage(
+    {
+      world: WORLD,
+      vietnam: { ...VIETNAM, updatedAt: new Date("2026-08-15T02:21:15Z"), isStale: true },
+    },
+    { timezone: TZ, now: new Date("2026-08-16T03:00:00Z") },
+  );
+  assert.match(out, /⚠️ not updated today/);
+  assert.match(out, /🕐 15\/08\/2026 09:21 · PNJ/);
+  assert.ok(!out.includes("16/08/2026 · PNJ"), "must not stamp Vietnam with our clock");
+});
+
+// ---- FR-15c / FR-19 / FR-22: degradation --------------------------------------------
+
+test("a missing world section still renders Vietnam", () => {
+  const out = render({ world: null, vietnam: VIETNAM });
+  assert.match(out, /🌍 <b>World<\/b>\nunavailable right now/);
+  assert.match(out, /144\.200\.000 ₫/);
+});
+
+test("a missing Vietnam section still renders the world", () => {
+  const out = render({ world: WORLD, vietnam: null });
+  assert.match(out, /\$4,377\.60 \/oz/);
+  assert.match(out, /🇻🇳 <b>Vietnam<\/b>\nunavailable right now/);
+});
+
+test("both missing yields an explanation, not silence and not a throw", () => {
+  const out = render({ world: null, vietnam: null });
+  assert.match(out, /unavailable right now/i);
+  assert.ok(out.trim().length > 0);
+  assert.match(out, /🕐 /, "still tells the reader when this was");
+});
+
+// ---- Escaping -------------------------------------------------------------------------
+
+test("upstream text is HTML-escaped", () => {
+  // We do not control PNJ's fields; a stray < would break Telegram's parser at best.
+  const out = render({
+    world: WORLD,
+    vietnam: { ...VIETNAM, branch: "<script>alert(1)</script>" },
+  });
+  assert.ok(!out.includes("<script>"), "raw markup must not survive");
+  assert.match(out, /&lt;script&gt;/);
+});
+
+test("an ampersand in upstream text is escaped", () => {
+  const out = render({ world: WORLD, vietnam: { ...VIETNAM, branch: "Q1 & Q3" } });
+  assert.match(out, /Q1 &amp; Q3/);
+});
+
+// ---- getSnapshot ----------------------------------------------------------------------
+
+test("getSnapshot tolerates one source failing", async () => {
+  // FR-16: allSettled, never all.
+  const onlyVietnam: FetchLike = async (url) => {
+    if (!url.includes("pnj")) throw new Error("down");
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: [{ masp: "SJC", tensp: "Vàng miếng SJC 999.9", giaban: 14420, giamua: 14120 }],
+        chinhanh: "hochiminh",
+        updateDate: "17/08/2026 13:17:24",
+      }),
+    };
+  };
+  const snap = await getSnapshot({
+    fetchFn: onlyVietnam,
+    timezone: TZ,
+    now: new Date("2026-08-17T08:00:00Z"),
+  });
+  assert.equal(snap.world, null);
+  assert.equal(snap.vietnam?.sell, 144_200_000);
+});
+
+test("getSnapshot returns both null when everything is down", async () => {
+  const allDown: FetchLike = async () => {
+    throw new Error("down");
+  };
+  const snap = await getSnapshot({ fetchFn: allDown, timezone: TZ });
+  assert.deepEqual(snap, { world: null, vietnam: null });
+  // And that snapshot must still format (FR-22).
+  assert.ok(formatMessage(snap, { timezone: TZ }).length > 0);
+});

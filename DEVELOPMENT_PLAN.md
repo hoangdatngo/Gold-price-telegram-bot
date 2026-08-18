@@ -11,7 +11,7 @@
 ### Overall progress
 
 ```
-██████████░░░░░░░░░░  50%   73/144
+████████████░░░░░░░░  64%   93/144
 ```
 
 | Phase | Progress | Done |
@@ -19,7 +19,7 @@
 | 0 · Foundation | `██████████` | 29/29 |
 | 1 · Walking skeleton | `██████████` | 14/14 |
 | 2 · Data layer | `██████████` | 30/30 |
-| 3 · Presentation | `░░░░░░░░░░` | 0/35 |
+| 3 · Presentation | `█████░░░░░` | 20/35 |
 | 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
 | 5 · Hardening | `░░░░░░░░░░` | 0/24 |
 
@@ -276,36 +276,36 @@ The two leaf modules everything else imports. Getting the types right here is wh
 **~2 h** · depends on: T3, T4
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/20
+████████████████████  100%   20/20
 ```
 
 The largest task, and where the TypeScript choice earns its keep. The nullable matrix means several rendering paths, and the compiler will list the ones you forgot.
 
 **Build** — `src/format.ts`
 
-- [ ] `getSnapshot(): Promise<PriceSnapshot>` — both sources via **`Promise.allSettled`** (**FR-16**). Never `Promise.all`
-- [ ] `formatMessage(snapshot): string` — HTML, per PRD §5
-- [ ] USD `Intl.NumberFormat("en-US")` 2dp, VND `"vi-VN"` 0dp, explicit `timeZone` everywhere (**FR-12**)
-- [ ] Day change ▲ / ▼, whole line omitted when `changePct` is null (**FR-13**)
-- [ ] World section stamped with our fetch time (**FR-14**)
-- [ ] Vietnam stamped with PNJ's `updateDate` and attributed to PNJ + branch (**FR-15**, **FR-15b**)
-- [ ] `⚠️ not updated today` when `isStale` (**FR-15a**)
-- [ ] A null section renders as unavailable, the other still renders (**FR-15c**, **FR-19**)
-- [ ] Both null → explanatory message, never empty, never a throw (**FR-22**)
-- [ ] HTML-escape every interpolated value
+- [x] `getSnapshot(): Promise<PriceSnapshot>` — both sources via **`Promise.allSettled`** (**FR-16**). Never `Promise.all`
+- [x] `formatMessage(snapshot): string` — HTML, per PRD §5
+- [x] USD `Intl.NumberFormat("en-US")` 2dp, VND `"vi-VN"` 0dp, explicit `timeZone` everywhere (**FR-12**)
+- [x] Day change ▲ / ▼, whole line omitted when `changePct` is null (**FR-13**)
+- [x] World section stamped with our fetch time (**FR-14**)
+- [x] Vietnam stamped with PNJ's `updateDate` and attributed to PNJ + branch (**FR-15**, **FR-15b**)
+- [x] `⚠️ not updated today` when `isStale` (**FR-15a**)
+- [x] A null section renders as unavailable, the other still renders (**FR-15c**, **FR-19**)
+- [x] Both null → explanatory message, never empty, never a throw (**FR-22**)
+- [x] HTML-escape every interpolated value
 
 **Verify** — `src/format.test.ts`, snapshot fixtures only, no network
 
-- [ ] Both present → matches PRD §5 layout
-- [ ] `changePct: null` → no day-change line, no stray `null` or `NaN` (**FR-18**)
-- [ ] `world: null` → Vietnam still renders (**FR-15c**)
-- [ ] `vietnam: null` → world still renders (**FR-19**)
-- [ ] Both null → explanatory message, no throw (**FR-22**)
-- [ ] `isStale: true` → warning present, and the date shown is PNJ's, not now (**AC-12**, **AC-13**)
-- [ ] VND renders as `144.200.000`, not `14.420` (**AC-4** guard)
-- [ ] Vietnam section names PNJ and the branch (**AC-11**)
-- [ ] A `<script>` in `label` comes out escaped
-- [ ] `npm run check` green
+- [x] Both present → matches PRD §5 layout
+- [x] `changePct: null` → no day-change line, no stray `null` or `NaN` (**FR-18**)
+- [x] `world: null` → Vietnam still renders (**FR-15c**)
+- [x] `vietnam: null` → world still renders (**FR-19**)
+- [x] Both null → explanatory message, no throw (**FR-22**)
+- [x] `isStale: true` → warning present, and the date shown is PNJ's, not now (**AC-12**, **AC-13**)
+- [x] VND renders as `144.200.000`, not `14.420` (**AC-4** guard)
+- [x] Vietnam section names PNJ and the branch (**AC-11**)
+- [x] A `<script>` in `label` comes out escaped
+- [x] `npm run check` green
 
 **Commit:** `feat: add message formatting with full degradation handling`
 
@@ -483,9 +483,9 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T2 | Walking skeleton bot 🎯 | `████████████████████` | 14/14 | ~1 h |
 | T3 | World source | `████████████████████` | 14/14 | ~1.5 h |
 | T4 | Vietnam source ⚠️ | `████████████████████` | 16/16 | ~1.5 h |
-| T5 | Format + degradation | `░░░░░░░░░░░░░░░░░░░░` | 0/20 | ~2 h |
+| T5 | Format + degradation | `████████████████████` | 20/20 | ~2 h |
 | T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/15 | ~1.5 h |
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `██████████░░░░░░░░░░` | **73/144** | **~12 h** |
+| | **Total** | `████████████░░░░░░░░` | **93/144** | **~12 h** |

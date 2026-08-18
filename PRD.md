@@ -97,9 +97,9 @@ $4,377.60 /oz
 Day ▲ +0.38%
 🕐 17/08/2026 20:17 (GMT+7)
 
-🇻🇳 Vietnam — SJC bar @ PNJ (HCM)
-Buy    141,200,000 ₫
-Sell   144,200,000 ₫
+🇻🇳 Vietnam — SJC bar @ PNJ (hochiminh)
+Buy   141.200.000 ₫
+Sell  144.200.000 ₫
 per lượng
 🕐 17/08/2026 13:17 · PNJ
 ```
@@ -107,9 +107,9 @@ per lượng
 Each section carries **its own** timestamp, because the two sources update on different clocks (Trap 3). Weekend example, where the divergence is the whole point:
 
 ```
-🇻🇳 Vietnam — SJC bar @ PNJ (HCM)
-Buy    141,000,000 ₫
-Sell   144,000,000 ₫
+🇻🇳 Vietnam — SJC bar @ PNJ (hochiminh)
+Buy   141.000.000 ₫
+Sell  144.000.000 ₫
 per lượng
 🕐 15/08/2026 09:21 · PNJ ⚠️ not updated today
 ```
@@ -125,6 +125,11 @@ per lượng
 | **FR-15c** | A section whose source failed renders as unavailable; the other section still renders. |
 
 Labels are English. Content values (e.g. *lượng*) stay Vietnamese where that is the correct term.
+
+VND is rendered by `vi-VN`, which groups with dots — `144.200.000`, not `144,200,000`. The
+branch is printed verbatim from PNJ's `chinhanh` rather than mapped to a friendlier name,
+so what the message shows is what the feed said. Both samples above were corrected to match
+during T5; FR-12 is normative where a sample and a requirement disagree.
 
 ---
 
