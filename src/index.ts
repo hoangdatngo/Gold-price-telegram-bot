@@ -1,7 +1,67 @@
+import { Bot } from "grammy";
+import { loadConfig } from "./config.ts";
+
 /**
- * Entry point.
+ * Entry point. The only file that touches the grammY `Bot`
+ * (TECHNICAL_GUIDELINES.md §3.2).
  *
- * T0 scaffold only — this exists so the toolchain can be verified end to end
- * before any real code lands. T2 replaces it with the grammY bot.
+ * T2 is the walking skeleton: real Telegram transport, placeholder data. `/price`
+ * returns a stub until T6 wires it to the live sources, so that a wrong price later
+ * can never be confused with a broken connection now.
  */
-console.log("gold-price-telegram-bot: scaffold OK");
+
+const config = loadConfig();
+const bot = new Bot(config.telegramBotToken);
+
+/** Shown by /start and /help so the two never drift apart. */
+const COMMAND_LIST = ["/price — current gold price", "/help — show this list"].join("\n");
+
+/**
+ * FR-1. The welcome, plus the chat id logged to the console.
+ *
+ * Logging the id is the only way to discover it: Telegram never shows it in the
+ * client, and CHAT_ID is required for the scheduled push in T7.
+ */
+bot.command("start", async (ctx) => {
+  console.log(`[chat id] ${ctx.chat.id}  — copy this into .env as CHAT_ID`);
+  await ctx.reply(["Gold price bot.", "", COMMAND_LIST].join("\n"));
+});
+
+/** FR-3. */
+bot.command("help", async (ctx) => {
+  await ctx.reply(COMMAND_LIST);
+});
+
+/** Placeholder until T6. Deliberately not wired to any source yet. */
+bot.command("price", async (ctx) => {
+  await ctx.reply("Price data coming soon.");
+});
+
+/**
+ * FR-4. Anything that is not a known command gets a nudge, never an error.
+ *
+ * Registered last so it only sees messages no command handler claimed.
+ */
+bot.on("message:text", async (ctx) => {
+  await ctx.reply("Unknown command. Send /help to see what I can do.");
+});
+
+/**
+ * FR-23. A transient failure — a network blip, a Telegram 5xx — must log and let
+ * the process keep polling rather than take the bot down.
+ */
+bot.catch((err) => {
+  console.error(`[error] update ${err.ctx.update.update_id}:`, err.error);
+});
+
+/** Stop polling on Ctrl+C so the process exits cleanly instead of being killed. */
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.once(signal, () => {
+    console.log(`\n[${signal}] stopping…`);
+    void bot.stop();
+  });
+}
+
+await bot.start({
+  onStart: (botInfo) => console.log(`Bot @${botInfo.username} is running. Ctrl+C to stop.`),
+});

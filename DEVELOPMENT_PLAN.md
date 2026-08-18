@@ -5,23 +5,23 @@
 | **Status** | Ready to execute |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
-| **Total** | 10 tasks · 142 checkpoints · ~12 hours |
+| **Total** | 10 tasks · 143 checkpoints · ~12 hours |
 | **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
 
 ### Overall progress
 
 ```
-████░░░░░░░░░░░░░░░░  20%   29/142
+██████░░░░░░░░░░░░░░  30%   43/143
 ```
 
 | Phase | Progress | Done |
 |---|---|---|
 | 0 · Foundation | `██████████` | 29/29 |
-| 1 · Walking skeleton | `░░░░░░░░░░` | 0/14 |
+| 1 · Walking skeleton | `██████████` | 14/14 |
 | 2 · Data layer | `░░░░░░░░░░` | 0/30 |
 | 3 · Presentation | `░░░░░░░░░░` | 0/34 |
 | 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
-| 5 · Hardening | `░░░░░░░░░░` | 0/23 |
+| 5 · Hardening | `░░░░░░░░░░` | 0/24 |
 
 ---
 
@@ -164,30 +164,30 @@ The two leaf modules everything else imports. Getting the types right here is wh
 **~1 h** · depends on: T1
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/14
+████████████████████  100%   14/14
 ```
 
 **Milestone: a real bot replying on your phone.** No price data yet — `/price` returns placeholder text. The point is proving the transport end to end.
 
 **Build**
 
-- [ ] `src/index.ts` — grammY `Bot`, long polling via `bot.start()`, startup log
-- [ ] `/start` — welcome text, and **`console.log` the chat id** (**FR-1**)
-- [ ] `/help` — command list (**FR-3**)
-- [ ] `/price` — replies `"Price data coming soon"` for now
-- [ ] Unknown input — ignored or pointed at `/help`, never an error (**FR-4**)
-- [ ] `bot.catch()` registered (**FR-23**)
+- [x] `src/index.ts` — grammY `Bot`, long polling via `bot.start()`, startup log
+- [x] `/start` — welcome text, and **`console.log` the chat id** (**FR-1**)
+- [x] `/help` — command list (**FR-3**)
+- [x] `/price` — replies `"Price data coming soon"` for now
+- [x] Unknown input — ignored or pointed at `/help`, never an error (**FR-4**)
+- [x] `bot.catch()` registered (**FR-23**)
 
 **Verify** — manual, on a real device
 
-- [ ] `npm start` logs that the bot is running, no token error (**AC-2**)
-- [ ] `/start` replies, and the chat id appears in your terminal (**AC-3**)
-- [ ] Copy that chat id into `.env` as `CHAT_ID` — T7 needs it
-- [ ] `/help` lists the commands
-- [ ] `/price` returns the placeholder
-- [ ] Send random text — no crash, no error reply (**FR-4**)
-- [ ] Ctrl+C stops cleanly
-- [ ] `npm run check` green
+- [x] `npm start` logs that the bot is running, no token error (**AC-2**)
+- [x] `/start` replies, and the chat id appears in your terminal (**AC-3**)
+- [x] Copy that chat id into `.env` as `CHAT_ID` — T7 needs it
+- [x] `/help` lists the commands
+- [x] `/price` returns the placeholder
+- [x] Send random text — no crash, no error reply (**FR-4**)
+- [x] Ctrl+C stops cleanly
+- [x] `npm run check` green
 
 > Only ever run **one** instance. Two processes polling the same token fight over updates and produce baffling behaviour.
 
@@ -414,7 +414,7 @@ T5 proved degradation against fixtures. This proves it against the running bot �
 **~1 h** · depends on: T7, T8
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/13
+░░░░░░░░░░░░░░░░░░░░  0%   0/14
 ```
 
 **Build** — `README.md`
@@ -425,6 +425,7 @@ T5 proved degradation against fixtures. This proves it against the running bot �
 - [ ] Env var table, linking PRD §8 rather than duplicating it
 - [ ] `npm run check` before committing
 - [ ] Deploy notes: one instance only, and **drop `--env-file=.env`** on hosts that inject env vars
+- [ ] Windows note: PowerShell's default `Restricted` policy blocks `npm.ps1`. Offer `node --env-file=.env src/index.ts`, `npm.cmd start`, or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 - [ ] Links to PRD, guidelines, this plan, and `/gold-bot-check`
 
 **Verify**
@@ -478,12 +479,12 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 |---|---|---|---|---|
 | T0 | Scaffold | `████████████████████` | 14/14 | ~45 min |
 | T1 | Config + types | `████████████████████` | 15/15 | ~1 h |
-| T2 | Walking skeleton bot 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
+| T2 | Walking skeleton bot 🎯 | `████████████████████` | 14/14 | ~1 h |
 | T3 | World source | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
 | T4 | Vietnam source ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/16 | ~1.5 h |
 | T5 | Format + degradation | `░░░░░░░░░░░░░░░░░░░░` | 0/20 | ~2 h |
 | T6 | Wire it up 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
-| T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/13 | ~1 h |
-| | **Total** | `████░░░░░░░░░░░░░░░░` | **29/142** | **~12 h** |
+| T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
+| | **Total** | `██████░░░░░░░░░░░░░░` | **43/143** | **~12 h** |
