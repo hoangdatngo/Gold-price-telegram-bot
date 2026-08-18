@@ -11,7 +11,7 @@
 ### Overall progress
 
 ```
-███████████████░░░░░  75%   108/144
+████████████████░░░░  83%   120/144
 ```
 
 | Phase | Progress | Done |
@@ -20,7 +20,7 @@
 | 1 · Walking skeleton | `██████████` | 14/14 |
 | 2 · Data layer | `██████████` | 30/30 |
 | 3 · Presentation | `██████████` | 35/35 |
-| 4 · Scheduling | `░░░░░░░░░░` | 0/12 |
+| 4 · Scheduling | `██████████` | 12/12 |
 | 5 · Hardening | `░░░░░░░░░░` | 0/24 |
 
 ---
@@ -353,26 +353,26 @@ The largest task, and where the TypeScript choice earns its keep. The nullable m
 **~1 h** · depends on: T6
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/12
+████████████████████  100%   12/12
 ```
 
 **Build** — `src/scheduler.ts`
 
-- [ ] `cron.schedule(config.scheduleCron, task, { timezone: config.timezone })` — node-cron v4 signature
-- [ ] Sends the identical message and keyboard as `/price` (**FR-10**) — reuse `getSnapshot`/`formatMessage`, don't duplicate
-- [ ] Registered from `index.ts` only when `SCHEDULE_ENABLED` **and** `CHAT_ID` is set (**FR-9**)
-- [ ] Enabled but no `CHAT_ID` → log a warning and start anyway (**FR-11**)
-- [ ] A failure inside the job logs and does not kill the process
+- [x] `cron.schedule(config.scheduleCron, task, { timezone: config.timezone })` — node-cron v4 signature
+- [x] Sends the identical message and keyboard as `/price` (**FR-10**) — reuse `getSnapshot`/`formatMessage`, don't duplicate
+- [x] Registered from `index.ts` only when `SCHEDULE_ENABLED` **and** `CHAT_ID` is set (**FR-9**)
+- [x] Enabled but no `CHAT_ID` → log a warning and start anyway (**FR-11**)
+- [x] A failure inside the job logs and does not kill the process
 
 **Verify**
 
-- [ ] Set `SCHEDULE_CRON` two minutes ahead, restart → push arrives unprompted (**AC-7**)
-- [ ] The pushed message is identical to `/price`, keyboard included (**FR-10**)
-- [ ] Buttons on the pushed message work
-- [ ] Unset `CHAT_ID` → warning logged, bot still starts, `/price` still works (**FR-11**)
-- [ ] `SCHEDULE_ENABLED=false` → no job registered
-- [ ] **Restore `SCHEDULE_CRON` to `0 9 * * *`** before committing
-- [ ] `npm run check` green
+- [x] Set `SCHEDULE_CRON` two minutes ahead, restart → push arrives unprompted (**AC-7**)
+- [x] The pushed message is identical to `/price`, keyboard included (**FR-10**)
+- [x] Buttons on the pushed message work
+- [x] Unset `CHAT_ID` → warning logged, bot still starts, `/price` still works (**FR-11**)
+- [x] `SCHEDULE_ENABLED=false` → no job registered
+- [x] **Restore `SCHEDULE_CRON` to `0 9 * * *`** before committing
+- [x] `npm run check` green
 
 **Commit:** `feat: add scheduled daily price push`
 
@@ -485,7 +485,7 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T4 | Vietnam source ⚠️ | `████████████████████` | 16/16 | ~1.5 h |
 | T5 | Format + degradation | `████████████████████` | 20/20 | ~2 h |
 | T6 | Wire it up 🎯 | `████████████████████` | 15/15 | ~1.5 h |
-| T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
+| T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `███████████████░░░░░` | **108/144** | **~12 h** |
+| | **Total** | `████████████████░░░░` | **120/144** | **~12 h** |

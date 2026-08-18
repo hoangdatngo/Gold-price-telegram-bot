@@ -3,6 +3,7 @@ import { loadConfig } from "./config.ts";
 import { formatMessage, getSnapshot } from "./format.ts";
 import { priceKeyboard, REFRESH_CALLBACK } from "./keyboard.ts";
 import { COMMAND_LIST, UNKNOWN_INPUT, WELCOME } from "./messages.ts";
+import { startScheduledPush } from "./scheduler.ts";
 import { isNotModified, startupErrorMessage } from "./telegram-errors.ts";
 
 /**
@@ -88,6 +89,21 @@ bot.on("message:text", async (ctx) => {
 bot.catch((err) => {
   console.error(`[error] update ${err.ctx.update.update_id}:`, err.error);
 });
+
+/**
+ * FR-9, FR-10. The push reuses the exact `/price` path — same message, same keyboard —
+ * so the two cannot drift. FR-11: when it cannot run, that is a logged warning and the
+ * bot starts anyway.
+ */
+const schedule = startScheduledPush(config, async (chatId) => {
+  await bot.api.sendMessage(chatId, await priceMessage(), {
+    parse_mode: "HTML",
+    reply_markup: priceKeyboard(),
+  });
+});
+// FR-11: a push that cannot run is a warning, not a failure — hence warn, not error.
+if (schedule.started) console.log(`[schedule] ${schedule.reason}`);
+else console.warn(`[schedule] ${schedule.reason}`);
 
 /** Stop polling on Ctrl+C so the process exits cleanly instead of being killed. */
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
