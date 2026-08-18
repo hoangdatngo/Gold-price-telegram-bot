@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 1 Minor · 2 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -12,8 +12,9 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
-| BUG-004 | Nit | T0 | No `.gitattributes`; line-ending behaviour depends on each machine's config | 2026-08-18 |
-| BUG-019 | Minor | T8 | Fault injection cannot reach the live bot; one tick rests on inference, not observation | 2026-08-18 |
+| BUG-021 | Minor | T9 | PRD §7 and guidelines §3.1 file trees omit three modules that exist | 2026-08-18 |
+| BUG-022 | Nit | T9 | README setup runs npm before the Windows execution-policy workaround it needs | 2026-08-18 |
+| BUG-023 | Nit | T3 | A dead primary spot source degrades with no operator log, only a changed heading | 2026-08-18 |
 
 ## Resolved
 
@@ -36,6 +37,9 @@
 | BUG-016 | Minor | T6 | `isNotModified` (FR-8) had no coverage; extracted and tested | 2026-08-18 |
 | BUG-017 | Minor | T6 | A throwing `answerCallbackQuery` in `finally` masked the original error | 2026-08-18 |
 | BUG-018 | Major | T7 | A registered cron job kept the process alive; Ctrl+C never exited | 2026-08-18 |
+| BUG-004 | Nit → Major | T0 → T9 | No `.gitattributes`; a fresh clone on Windows failed `npm run check` | 2026-08-18 |
+| BUG-019 | Minor | T8 → T9 | Live bot never observed degrading — closed by the T9 fault-injection run | 2026-08-18 |
+| BUG-020 | Major | T9 | AC-8/AC-9 ticked without live observation — since performed on the device | 2026-08-18 |
 
 ---
 
@@ -136,9 +140,9 @@ checkpoints and the project total from 136 to 142; `npm run progress` recomputed
 
 ### BUG-004 · No `.gitattributes` to pin line endings
 
-- **Severity:** Nit
-- **Status:** Open
-- **Task:** T0
+- **Severity:** Nit as logged — **actually Major**, see the correction below
+- **Status:** Resolved in T9 (`.gitattributes` added, commit `docs: add README and complete acceptance sweep`)
+- **Task:** T0 → fixed in T9
 - **File:** repository root
 
 **Expected.** Line-ending normalisation is a property of the repository, not of whoever
@@ -158,6 +162,23 @@ shell scripts, deploying to Linux. If addressed, a single line suffices:
 ```gitattributes
 * text=auto eol=lf
 ```
+
+**Correction, 2026-08-18 (T9).** "Near-zero impact" was wrong, and the Nit rating with it.
+T9's from-scratch walkthrough cloned the repo and ran `npm run check`: it failed with **21
+Biome formatter errors** before a line of code had been touched. `core.autocrlf=true`
+converts LF blobs to CRLF *on checkout*, and Biome formats to LF — so every clone of this
+repo on Windows started red, and the reader's first instruction in the README is to run that
+gate. This was a Major (the build gate broken for any new clone), not a Nit.
+
+The original analysis reasoned only about *committing* CRLF, and checked the index
+(`git ls-files --eol` → `i/lf`, correct) without checking the working tree a clone would
+actually receive. The mistake was inspecting the repository it had rather than the one a
+newcomer would get.
+
+**Fix applied in T9.** `.gitattributes` with `* text=auto eol=lf`. Verified by cloning the
+committed repo into a scratch directory: no CR bytes in any of the 34 tracked files, and
+`npm install && npm run check` green at 95/95. Confirmed separately that every blob in the
+index is already LF, so the attribute causes no renormalisation diff later.
 
 ---
 
@@ -788,8 +809,8 @@ else holding the loop open.
 ### BUG-019 · Fault injection cannot reach the live bot
 
 - **Severity:** Minor (coverage limitation, and one tick weaker than it reads)
-- **Status:** Open
-- **Task:** T8
+- **Status:** Resolved 2026-08-18 — live fault injection performed in T9, see BUG-020
+- **Task:** T8 → closed in T9
 - **Requirement:** FR-23, AC-8, AC-9
 - **File:** `src/index.ts:20` — `getSnapshot({ timezone: config.timezone })`
 
@@ -822,3 +843,178 @@ can substitute a failing transport at runtime.
 real design for a test convenience. Close it in T9 instead — AC-8 and AC-9 already require
 pointing a URL at a bad host and confirming a reply arrives, done live and reverted within
 that task. Re-tick T8's FR-23 box then, or leave the reasoning above standing as the record.
+
+**Closed 2026-08-18.** The suggested route was taken exactly as written: source URLs pointed
+at `.invalid` hosts, the bot run against each fault, `/price` sent from the device, then
+every URL reverted. The live process was observed replying — and surviving a Refresh — with
+gold-api down, with PNJ down, and with all three down. The derived conclusion recorded above
+turned out to be correct, but it is now observed rather than inferred. Detail in BUG-020.
+
+---
+
+### BUG-020 · AC sweep ticked AC-8 and AC-9 without the live-bot observation
+
+- **Severity:** Major
+- **Status:** Resolved 2026-08-18 — live test performed, see the closing note below
+- **Task:** T9 · README and final acceptance sweep
+- **Requirement:** AC-8, AC-9 (and FR-23 via BUG-019)
+- **File:** `DEVELOPMENT_PLAN.md` — T9 Verify, *"Walk AC-0 through AC-13 … every one passes"*
+
+**Expected.** PRD §10 words AC-8 and AC-9 as live-process checks: *"Pointing the gold-api URL
+at a bad host still yields a reply, via the Yahoo fallback"* and the same for PNJ. Ticking
+"every one passes" claims the running bot was observed replying with a source down.
+
+**Actual.** AC-8 and AC-9 were credited to T8's `src/degradation.test.ts`, which injects a
+failing `fetchFn` into `getSnapshot`. That suite is genuine and passes 8/8, but it exercises
+the module path, not the process: `index.ts:20` calls `getSnapshot({ timezone })` with no
+`fetchFn`, so the live bot always uses the global `fetch`. No source URL was edited and no
+`/price` was sent against a broken upstream. The live bot has still never been seen degrading.
+
+This is the exact gap BUG-019 recorded against T8, and BUG-019 explicitly nominated T9 to
+close it: *"Close it in T9 instead — AC-8 and AC-9 already require pointing a URL at a bad
+host … done live and reverted within that task."* T9 did not do that, and did not record that
+it had declined to.
+
+Mitigating: T9's plan note does disclose the method (*"AC-8/AC-9 against T8's fault-injection
+suite"*), so the plan is not concealing what happened — which is why this is filed Major
+rather than Blocker. Under a stricter reading of "a false tick in the plan" it is a Blocker,
+because the box's own text says every AC passes and two of them were not run as written.
+
+**Reproduce.** `grep -n "getSnapshot(" src/index.ts` → no `fetchFn` argument, so no fault can
+reach the running process. Then read T9's ticked box against PRD §10 AC-8/AC-9 wording.
+
+**Suggested fix.** Ten minutes, and it closes BUG-019 at the same time:
+
+1. In `src/sources/world.ts:19`, point `SPOT_URL` at `https://api.gold-api.invalid/price/XAU`.
+2. `npm start`, send `/price` from the phone. Pass = a reply arrives, day change present,
+   price sourced from the Yahoo fallback (AC-8).
+3. Restore `SPOT_URL`; repeat with `PNJ_URL` at `src/sources/vietnam.ts:17`. Pass = the world
+   section renders and Vietnam reads unavailable (AC-9).
+4. Restore both, confirm with `git diff`, and re-run `npm run check`.
+
+Alternatively, if the derived evidence is judged sufficient, amend PRD AC-8/AC-9 to describe
+the injection method — but decide it deliberately rather than leaving the two documents
+disagreeing about what was verified.
+
+---
+
+### BUG-021 · Documented file trees omit three modules that exist
+
+- **Severity:** Minor
+- **Status:** Open
+- **Task:** T9 · README and final acceptance sweep
+- **File:** `PRD.md:142-150` (§7 architecture), `TECHNICAL_GUIDELINES.md:113-123` (§3.1)
+
+**Expected.** T9 flipped PRD status to `Implemented`. A document declared implemented should
+describe the code that exists — its file tree especially, since that is what a newcomer reads
+to orient.
+
+**Actual.** Both trees list seven `src` modules. There are ten. Missing from both:
+
+| Module | Added in | Purpose |
+|---|---|---|
+| `src/messages.ts` | T6 (BUG-009) | every user-facing reply string |
+| `src/telegram-errors.ts` | T6 (BUG-016) / T2 (BUG-008) | `isNotModified`, `startupErrorMessage` |
+| `src/sources/http.ts` | T3/T4 | shared `getJson` with timeout + User-Agent |
+
+The drift was created by T6 and the source tasks, not by T9 — but T9 is the sweep that
+certified the PRD as implemented, so it is the task that should have caught it.
+
+**Reproduce.** `ls src src/sources | grep -v test` → ten modules. Compare against the trees at
+`PRD.md:142` and `TECHNICAL_GUIDELINES.md:113`.
+
+**Suggested fix.** Add the three entries to both trees, one line each, matching the existing
+comment style. `TECHNICAL_GUIDELINES.md` §3.2's layering diagram also has no box for
+`sources/http.ts`; a parenthetical noting that both source modules share it would do.
+
+---
+
+### BUG-022 · README setup runs npm before the Windows workaround it needs
+
+- **Severity:** Nit
+- **Status:** Open
+- **Task:** T9 · README and final acceptance sweep
+- **File:** `README.md` — "Setup" step 3 versus "Development › Windows / PowerShell"
+
+**Expected.** A Windows reader can follow Setup top to bottom without hitting an error whose
+fix is in the document but not yet visible.
+
+**Actual.** Setup step 3 issues `npm install`, `npm run check` and `npm start`. Under
+PowerShell's default `Restricted` execution policy all three fail with *"running scripts is
+disabled on this system"*. The three workarounds are correct and present — roughly sixty
+lines further down, under a *Development* heading a first-time reader has no reason to have
+read yet.
+
+This is placement, not content: nothing in the README is wrong.
+
+**Reproduce.** `Get-ExecutionPolicy -List` on this machine reports `Undefined` for both
+`CurrentUser` and `LocalMachine`, so a normal PowerShell session falls back to the Windows
+client default of `Restricted`. (Claude Code's own shell runs at `Process = Bypass`, which is
+why the failure does not show up in this session's transcripts.) Open a plain PowerShell
+window in the repo and run `npm install`.
+
+**Suggested fix.** One cross-reference line under Setup step 3, e.g. *"On Windows, if npm
+reports that running scripts is disabled, see [Windows / PowerShell](#windows--powershell)."*
+
+---
+
+### BUG-020 closing note · the live degradation test, performed
+
+**Run 2026-08-18, immediately after the T9 review, on the real bot (`@Data08623_bot`) with
+the owner sending `/price` from the device.** The bot's single instance was stopped and
+restarted between cases so nothing else polled the token.
+
+| Case | Injected fault | Observed on the device | AC |
+|---|---|---|---|
+| 1 | `SPOT_URL` → `api.gold-api.invalid` | Reply arrived. Heading changed to `🌍 World — Gold futures (COMEX GC=F)`, price ~$4,445 rather than the ~$4,395 spot — so the fallback demonstrably fired and relabelled honestly. Day change present, Vietnam normal. Refresh worked. | **AC-8** |
+| 2 | `PNJ_URL` → `edge-api.pnj.invalid` | World section rendered normally at spot. Vietnam collapsed to `🇻🇳 Vietnam` / `unavailable right now` — no figures, no `null`/`NaN`, no stale timestamp. | **AC-9** |
+| 3 | all three URLs `.invalid` | Reply still arrived: `Both price sources are unavailable right now. Please try again shortly.` No stack trace reached Telegram, both buttons intact, Refresh survived. Owner reports the reply came back "a couple of seconds, very fast" — DNS failures short-circuit well inside the 8s `AbortSignal.timeout` (FR-20). | **FR-22, FR-23** |
+
+**Operator logs.** Case 2 produced `[vietnam] TypeError: fetch failed … ENOTFOUND
+edge-api.pnj.invalid` as intended. Case 1 produced **no log at all** — see BUG-023, which
+this run discovered.
+
+**Revert confirmed.** `git diff -- src/` empty, `grep -rn "\.invalid" src/` finds nothing,
+`npm run check` green at 95/95, `/gold-bot-check` 4/4.
+
+This closes both BUG-020 and BUG-019. The live process has now been observed degrading on
+every path the fixtures cover, which is what "verified" was supposed to mean.
+
+---
+
+### BUG-023 · A dead primary spot source degrades with no operator log
+
+- **Severity:** Nit
+- **Status:** Open
+- **Task:** T3 · World price source
+- **Requirement:** FR-17 (satisfied — this is about diagnosability, not correctness)
+- **File:** `src/sources/world.ts:85`, `src/format.ts:119`
+
+**Expected.** `format.ts:119` states the intent: *"Failures are logged so an operator can see
+which source is down."*
+
+**Actual.** That only holds when an entire source module rejects. When gold-api fails and
+`world.ts` falls back to Yahoo, `fetchWorldPrice` **succeeds**, so `getSnapshot`'s
+`allSettled` sees a fulfilled promise and logs nothing. Discovered during the BUG-020 live
+run: with `SPOT_URL` pointed at a dead host and `/price` served from the Yahoo fallback, the
+bot's entire log output was the two startup lines. Contrast Case 2, where PNJ's failure was
+logged in full.
+
+The consequence is mild but real: the primary spot source could be down for weeks and the
+only signal is the message heading reading `Gold futures (COMEX GC=F)` instead of
+`XAU/USD` — visible to whoever reads the message, invisible to anyone reading logs. Nothing
+incorrect is shown, which is why this is a Nit and not a Major; FR-17 is fully satisfied and
+the relabelling is exactly the honesty the PRD asks for.
+
+**Reproduce.** Point `SPOT_URL` at `https://api.gold-api.invalid/price/XAU`, run `npm start`,
+send `/price`. The reply falls back correctly; the console stays silent.
+
+**Suggested fix.** One line in the fallback branch at `src/sources/world.ts:85`, next to
+`source = "yahoo-fallback"`:
+
+```ts
+console.warn("[world] gold-api unavailable, falling back to Yahoo futures:", err);
+```
+
+Worth pairing with a test asserting the warning fires, since the existing suite covers the
+returned value but not the diagnostics.
