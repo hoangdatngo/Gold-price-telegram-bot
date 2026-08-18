@@ -464,15 +464,9 @@ Use `npm run dev` while working; `--watch` restarts on save.
 Nothing to change in the code. Long polling needs no inbound port, and there is no persisted state or disk write anywhere (PRD §7.2).
 
 1. Push to GitHub.
-2. Point Railway / Render / Fly at the repo, as a **background worker** — not a web service.
+2. Point Railway / Render / Fly at the repo.
 3. Set the same environment variables in the host's dashboard.
-4. Build command `npm ci`, start command `npm start`.
-
-Three things that make a deploy fail quietly rather than loudly:
-
-- **The service type.** This bot receives no inbound traffic, only outbound calls. A free web tier that sleeps when idle will suspend the process, and the scheduled push then never fires with nothing to notice.
-- **The Node version.** Native TypeScript execution needs 24+. `.node-version` pins it; `engines` alone is ignored by several platforms, which fall back to Node 20 or 22 and fail at startup.
-- **The start command.** `start` uses `--env-file-if-exists`, so it works with a local `.env` and without one on a host. Do not "fix" it back to `--env-file`: that crashes anywhere the file is absent.
+4. Set the start command to `node src/index.ts` — **drop `--env-file=.env`**, since the host injects the variables itself.
 
 Run exactly one instance. Telegram long polling does not tolerate two processes polling the same token; the second will fight the first for updates.
 

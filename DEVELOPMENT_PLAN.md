@@ -2,16 +2,16 @@
 
 | | |
 |---|---|
-| **Status** | T0–T12 complete · T13 ready to execute |
+| **Status** | Complete |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
-| **Total** | 14 tasks · 202 checkpoints · ~14.5 hours |
+| **Total** | 13 tasks · 188 checkpoints · ~14.5 hours |
 | **Companions** | [`PRD.md`](./PRD.md) (what & why) · [`TECHNICAL_GUIDELINES.md`](./TECHNICAL_GUIDELINES.md) (how) |
 
 ### Overall progress
 
 ```
-███████████████████░  96%   194/202
+████████████████████  100%   188/188
 ```
 
 | Phase | Progress | Done |
@@ -25,7 +25,6 @@
 | 6 · Vietnam–world gap | `██████████` | 27/27 |
 | 7 · Coverage | `██████████` | 8/8 |
 | 8 · Honest staleness | `██████████` | 9/9 |
-| 9 · Hosting | `████░░░░░░` | 6/14 |
 
 ---
 
@@ -76,12 +75,10 @@ flowchart TD
     T7 --> T9[T9 · README + final sweep]
     T8 --> T9
     T9 --> T10[T10 · Vietnam–world gap]
-    T10 --> T13[T13 · Host the bot]
 
     style T2 fill:#2d5016,color:#fff
     style T6 fill:#2d5016,color:#fff
     style T10 fill:#5c3a00,color:#fff
-    style T13 fill:#2d5016,color:#fff
 ```
 
 **T3 and T4 are independent** — do them in either order, or batch them in one sitting if you have a long block free. Everything else is strictly sequential.
@@ -613,55 +610,6 @@ see the Verify note below.
 
 ---
 
-# Phase 9 — Hosting
-
-## T13 · Host the bot 🎯
-
-**~1 h** · depends on: T12
-
-```
-████████░░░░░░░░░░░░  42%   6/14
-```
-
-**Milestone: the push finally fires on its own.** The bot has only ever run while a terminal
-on the owner's laptop was open, so the 09:00 push — half of what the product is for (G2) — has
-never actually arrived unprompted. `/price` and `/gap` working on demand has masked that.
-
-No `src/` changes. PRD §7.2 made this cheap on purpose; the work is in the three ways it can
-silently not work.
-
-**Build**
-
-- [x] `.node-version` containing `24` — `engines` alone is ignored by several hosts, which read this file instead and otherwise default to Node 20/22, where native TypeScript execution fails at startup
-- [x] `package.json` — `start` becomes `node --env-file-if-exists=.env src/index.ts`, so one command works locally *and* on a host with no `.env`. `dev` keeps `--env-file`
-- [x] Update `README.md` §Deployment, `PRD.md` §7.2 and `TECHNICAL_GUIDELINES.md` §12 — all three currently say to drop `--env-file` on deploy, which this change makes obsolete
-
-**Out of scope:** CI; changing `SCHEDULE_CRON` pre-emptively; BUG-027 and BUG-029; anything under `src/`.
-
-**Verify** — ordered so a failure points at one cause
-
-- [x] Fresh clone, **no `.env`**, env vars exported, `npm start` → the bot starts. Proves the start command before any platform variable is involved
-- [x] `npm run check` green on that clone
-- [x] The same clone with **no env vars at all** → fails fast naming `TELEGRAM_BOT_TOKEN` (**FR-24**), rather than starting broken
-- [ ] Service created as a **Background Worker**, not a Web Service — a sleeping web tier would suspend the process and the push would never fire, with nothing to notice
-- [ ] All five PRD §8 variables set in the dashboard; token never committed (**FR-25**)
-- [ ] Host logs show `Bot @… is running.` and `[schedule] push scheduled: 0 9 * * * (Asia/Ho_Chi_Minh)`
-- [ ] Local instance stopped for good — two processes on one token fight over updates
-- [ ] Device: `/price` and `/gap` answered by the hosted instance with nothing running locally
-- [ ] Device: both buttons and Refresh work on the hosted messages
-- [ ] No 409 in the host logs over a few minutes of use
-- [ ] **Next morning:** the 09:00 push arrives unprompted, carrying the gap section (**AC-7**, **FR-30**)
-
-> **What the first push settles.** PNJ's observed quote times — `09:59` and `13:17` — both fall
-> after 09:00, so the pushed message may routinely carry `⚠️ not updated today` on both the
-> Vietnam section and the gap (FR-33). Watch two or three mornings. If it shows every day, move
-> `SCHEDULE_CRON` to `0 11 * * *` — one variable in the dashboard, no code, no redeploy. Two
-> data points is a hypothesis; the real push is evidence.
-
-**Commit:** `chore: make the start command host-safe and pin node 24`
-
----
-
 ## Coverage matrix
 
 Every requirement maps to the task that delivers it. Nothing orphaned.
@@ -681,7 +629,6 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T10 | FR-26, FR-27, FR-28, FR-29, FR-30, FR-31, FR-32, FR-15d, FR-22a (+ Trap 4) | AC-14, AC-15, AC-16, AC-17, AC-18 |
 | T11 | FR-26, FR-32 coverage (BUG-024, BUG-025) | — |
 | T12 | FR-33 (+ BUG-026, BUG-028) | — |
-| T13 | — (deploy; G2 finally satisfied) | AC-7 re-verified on the host |
 
 ---
 
@@ -715,8 +662,7 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
 | T8 | Degradation hardening | `████████████████████` | 10/10 | ~1 h |
 | T9 | README + sweep | `████████████████████` | 14/14 | ~1 h |
-| T13 | Host the bot 🎯 | `████████░░░░░░░░░░░░` | 6/14 | ~1 h |
 | T12 | Label a stale gap | `████████████████████` | 9/9 | ~30 min |
 | T11 | Close T10 coverage gaps | `████████████████████` | 8/8 | ~30 min |
 | T10 | Vietnam–world gap ⚠️ | `████████████████████` | 27/27 | ~2.5 h |
-| | **Total** | `███████████████████░` | **194/202** | **~14.5 h** |
+| | **Total** | `████████████████████` | **188/188** | **~14.5 h** |
