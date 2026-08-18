@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 2 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -12,6 +12,7 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
+| BUG-028 | Minor | T11 | The FR-32 warning tests don't pin which side is measured; a sell-side guard passes | 2026-08-18 |
 | BUG-026 | Minor | T10 | The gap section carries no timestamp or staleness caveat, unlike every other section | 2026-08-18 |
 | BUG-027 | Nit | T10 | `FxRate.asOf` is captured with fallback logic and tests, but nothing reads it | 2026-08-18 |
 
@@ -1216,3 +1217,62 @@ exactly the same thing as a test suite that cannot fail: everything green. The t
 indistinguishable unless the mutation is verified to have landed. Any future mutation testing in
 this project should assert the file actually changed before drawing a conclusion — a `diff`
 check, or a script that throws when the replacement is a no-op, as T11's did.
+
+---
+
+### BUG-028 · The FR-32 warning tests do not pin which side is measured
+
+- **Severity:** Minor
+- **Status:** Open
+- **Task:** T11 · Close the T10 coverage gaps
+- **Requirement:** FR-32, PRD §6.1 Trap 4
+- **File:** `src/gap.ts:77`, `src/gap.test.ts` — the `captureWarnings` tests
+
+**Expected.** FR-32 exists because the **buy** side is the tell. PRD Trap 4 spells out why: at
+the correct rate PNJ's buy price sits within ~0.04% of parity, while the sell side is dominated
+by PNJ's ~3M ₫ dealer spread and is *expected* to sit around 2%. A guard on the sell side would
+be measuring the retailer's margin, not the exchange rate. The tests added in T11 should
+therefore fail if the guard is pointed at the wrong quantity.
+
+**Actual.** They do not. Rewriting the condition in `computeGap` from `buyGapPct` to the
+sell-side percentage leaves the suite at **139/139 green**:
+
+```ts
+if (Math.abs((sellGap / theoretical) * 100) > BUY_GAP_WARN_PCT) {
+```
+
+The pair passes because both percentages happen to fall on the same side of the threshold in
+each fixture:
+
+| Fixture | buy | sell | threshold | both tests still pass? |
+|---|---|---|---|---|
+| correct rate 26,380 | 0.04% | 2.16% | 3% | silent either way — yes |
+| wrong rate 24,000 | large | larger | 3% | warns either way — yes |
+
+So the two tests pin *that* the guard fires and *that* it stays silent, but not *what it
+measures*. This is the seam between two guards that each look well covered on their own — the
+same shape as BUG-011.
+
+It is not merely theoretical. A sell-side guard sits only 0.84 percentage points below the
+threshold at the correct rate, so it would start warning about a perfectly good exchange rate
+the moment PNJ widened its spread past ~3% — noise on the exact signal FR-32 exists to keep
+trustworthy.
+
+The shipped code is correct; this is a gap in tests written specifically to close a gap.
+
+**Reproduce.**
+
+    node -e "const fs=require('fs');let s=fs.readFileSync('src/gap.ts','utf8');
+    fs.writeFileSync('src/gap.ts', s.replace('if (Math.abs(buyGapPct) > BUY_GAP_WARN_PCT)',
+      'if (Math.abs((sellGap / theoretical) * 100) > BUY_GAP_WARN_PCT)'));"
+    npm test          # 139/139 green
+    git checkout -- src/gap.ts
+
+**Suggested fix.** Add one fixture where the two sides straddle the threshold, so only a
+buy-side guard stays silent — a Vietnam quote with a deliberately wide spread, e.g. buy at
++0.5% of theoretical and sell at +5%. The correct implementation is silent; the sell-side
+mutant warns. Assert silence for that case, and the mutant dies.
+
+Cheaper alternative, if the fixture feels contrived: assert the warning text names the buy
+side, which it already does (`buy-side gap ...`). That pins the intent in the message rather
+than in the arithmetic, and would need updating if the guard were ever legitimately re-pointed.
