@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Approved, not yet implemented |
+| **Status** | Implemented |
 | **Last updated** | 2026-08-18 |
 | **Owner** | hoangdatngo1@gmail.com |
 | **Repo** | `D:\Gold-price-telegram-bot` (greenfield — empty at time of writing) |

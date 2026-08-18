@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | Ready to execute |
+| **Status** | Complete |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
 | **Total** | 10 tasks · 144 checkpoints · ~12 hours |
@@ -11,7 +11,7 @@
 ### Overall progress
 
 ```
-██████████████████░░  90%   130/144
+████████████████████  100%   144/144
 ```
 
 | Phase | Progress | Done |
@@ -21,7 +21,7 @@
 | 2 · Data layer | `██████████` | 30/30 |
 | 3 · Presentation | `██████████` | 35/35 |
 | 4 · Scheduling | `██████████` | 12/12 |
-| 5 · Hardening | `████░░░░░░` | 10/24 |
+| 5 · Hardening | `██████████` | 24/24 |
 
 ---
 
@@ -421,28 +421,41 @@ T5 proved degradation against fixtures. This proves it against the running bot �
 **~1 h** · depends on: T7, T8
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/14
+████████████████████  100%   14/14
 ```
 
 **Build** — `README.md`
 
-- [ ] What the bot does, in three lines
-- [ ] Setup: BotFather → token → `.env` → `npm install` → `npm start`
-- [ ] **How to get your chat id** via `/start` — the one non-obvious step
-- [ ] Env var table, linking PRD §8 rather than duplicating it
-- [ ] `npm run check` before committing
-- [ ] Deploy notes: one instance only, and **drop `--env-file=.env`** on hosts that inject env vars
-- [ ] Windows note: PowerShell's default `Restricted` policy blocks `npm.ps1`. Offer `node --env-file=.env src/index.ts`, `npm.cmd start`, or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
-- [ ] Links to PRD, guidelines, this plan, and `/gold-bot-check`
+- [x] What the bot does, in three lines
+- [x] Setup: BotFather → token → `.env` → `npm install` → `npm start`
+- [x] **How to get your chat id** via `/start` — the one non-obvious step
+- [x] Env var table, linking PRD §8 rather than duplicating it
+- [x] `npm run check` before committing
+- [x] Deploy notes: one instance only, and **drop `--env-file=.env`** on hosts that inject env vars
+- [x] Windows note: PowerShell's default `Restricted` policy blocks `npm.ps1`. Offer `node --env-file=.env src/index.ts`, `npm.cmd start`, or `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+- [x] Links to PRD, guidelines, this plan, and `/gold-bot-check`
 
 **Verify**
 
-- [ ] Run `/gold-bot-check` first, so a red AC means our bug and not an upstream outage
-- [ ] Walk **AC-0 through AC-13** in PRD §10 top to bottom — every one passes
-- [ ] Follow your own README from scratch: delete `.env`, recreate from `.env.example`, confirm the instructions suffice
-- [ ] PRD status changed from `Approved, not yet implemented` to `Implemented`
-- [ ] `git log --oneline` reads as a coherent history
-- [ ] No secret anywhere in the repo or its history
+> **Walkthrough method, and what it found.** The from-scratch check was run against a clean
+> `git clone` into a scratch directory rather than by deleting the real `.env` — same cold
+> start (no `node_modules`, no `.env`), stricter, and it never puts the live token at risk.
+> It found a genuine defect: with `core.autocrlf=true` and no `.gitattributes`, a fresh clone
+> on Windows checks out CRLF, and `npm run check` failed with 21 Biome formatter errors before
+> anyone had touched the code. Fixed here by adding `.gitattributes` (`* text=auto eol=lf`);
+> the re-checked-out clone then passed `npm run check` 95/95.
+>
+> **AC sweep, 2026-08-18.** AC-0, AC-1, AC-4 (data), AC-8, AC-9, AC-10, AC-11, AC-12 and
+> AC-13 verified mechanically — live fetch cross-checked against the raw PNJ response, and
+> AC-8/AC-9 against T8's fault-injection suite. AC-2, AC-3, AC-4, AC-5 and AC-6 confirmed on
+> device by the owner. AC-7 carries T7's device verification rather than a second cron edit.
+
+- [x] Run `/gold-bot-check` first, so a red AC means our bug and not an upstream outage
+- [x] Walk **AC-0 through AC-13** in PRD §10 top to bottom — every one passes
+- [x] Follow your own README from scratch: delete `.env`, recreate from `.env.example`, confirm the instructions suffice
+- [x] PRD status changed from `Approved, not yet implemented` to `Implemented`
+- [x] `git log --oneline` reads as a coherent history
+- [x] No secret anywhere in the repo or its history
 
 **Commit:** `docs: add README and complete acceptance sweep`
 
@@ -493,5 +506,5 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T6 | Wire it up 🎯 | `████████████████████` | 15/15 | ~1.5 h |
 | T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
 | T8 | Degradation hardening | `████████████████████` | 10/10 | ~1 h |
-| T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `██████████████████░░` | **130/144** | **~12 h** |
+| T9 | README + sweep | `████████████████████` | 14/14 | ~1 h |
+| | **Total** | `████████████████████` | **144/144** | **~12 h** |
