@@ -3,8 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 3 Minor · 1 Nit |
-| **Scheduled** | BUG-001, BUG-002, BUG-003 absorbed into T1 (2026-08-18) |
+| **Open** | 0 Blocker · 0 Major · 0 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -13,22 +12,22 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
-| BUG-001 | Minor | T0 → T1 | `CHAT_ID=` parses as `""`, not `undefined` — will break the `string \| null` contract | 2026-08-18 |
-| BUG-002 | Minor | T0 → T1 | Committed `.mjs` files are outside lint coverage; 3 real errors already present | 2026-08-18 |
-| BUG-003 | Minor | T0 → T1 | Nothing owns deleting `src/smoke.test.ts`, despite its own comment saying T1 should | 2026-08-18 |
 | BUG-004 | Nit | T0 | No `.gitattributes`; line-ending behaviour depends on each machine's config | 2026-08-18 |
 
 ## Resolved
 
 | ID | Sev | Task | Summary | Fixed |
 |---|---|---|---|---|
+| BUG-001 | Minor | T0 → T1 | `CHAT_ID=` parsed as `""`, not `undefined` | 2026-08-18 |
+| BUG-002 | Minor | T0 → T1 | Committed `.mjs` files were outside lint coverage | 2026-08-18 |
+| BUG-003 | Minor | T0 → T1 | Nothing owned deleting `src/smoke.test.ts` | 2026-08-18 |
 
 ---
 
 ### BUG-001 · `CHAT_ID=` parses as an empty string, not `undefined`
 
 - **Severity:** Minor (latent — becomes Major if it reaches T7 unhandled)
-- **Status:** Open — scheduled in T1
+- **Status:** Fixed in T1
 - **Task:** Found reviewing T0 · affects T1
 - **Requirement:** FR-11
 - **File:** `.env.example:9`, and the not-yet-written `src/config.ts`
@@ -63,7 +62,7 @@ Add a T1 test asserting that `CHAT_ID=""` yields `null`, not `""`.
 ### BUG-002 · Committed `.mjs` files are never linted
 
 - **Severity:** Minor
-- **Status:** Open — scheduled in T1
+- **Status:** Fixed in T1
 - **Task:** T0
 - **File:** `package.json:15`
 
@@ -97,7 +96,7 @@ accident rather than by choice.
 ### BUG-003 · No task owns deleting the throwaway smoke test
 
 - **Severity:** Minor
-- **Status:** Open — scheduled in T1
+- **Status:** Fixed in T1
 - **Task:** Found reviewing T0 · affects T1
 - **File:** `src/smoke.test.ts:8`, `DEVELOPMENT_PLAN.md` T1 build block
 

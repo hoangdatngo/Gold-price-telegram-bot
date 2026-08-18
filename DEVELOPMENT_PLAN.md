@@ -11,12 +11,12 @@
 ### Overall progress
 
 ```
-█░░░░░░░░░░░░░░░░░░░  9%   14/142
+████░░░░░░░░░░░░░░░░  20%   29/142
 ```
 
 | Phase | Progress | Done |
 |---|---|---|
-| 0 · Foundation | `████░░░░░░` | 14/29 |
+| 0 · Foundation | `██████████` | 29/29 |
 | 1 · Walking skeleton | `░░░░░░░░░░` | 0/14 |
 | 2 · Data layer | `░░░░░░░░░░` | 0/30 |
 | 3 · Presentation | `░░░░░░░░░░` | 0/34 |
@@ -125,33 +125,33 @@ Get an empty but fully wired project where the quality gate runs green, before a
 **~1 h** · depends on: T0 · absorbs **BUG-001**, **BUG-002**, **BUG-003**
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/15
+████████████████████  100%   15/15
 ```
 
 The two leaf modules everything else imports. Getting the types right here is what makes the compiler enforce the degradation rules later, so don't rush the nullability.
 
 **Build**
 
-- [ ] `src/types.ts` — `WorldPrice`, `VietnamPrice`, `PriceSnapshot` from guidelines §4, keeping the doc comments that cite FR ids
-- [ ] `src/config.ts` — reads `process.env` **once**, exports a typed frozen `Config`; defaults live here, not at call sites; validates token presence (**FR-24**), IANA timezone, and cron expression; `chatId` is `string | null` because absent is legal (**FR-11**)
-- [ ] **BUG-001** — normalise `CHAT_ID` explicitly. `--env-file` parses a bare `CHAT_ID=` as `""`, so `process.env.CHAT_ID ?? null` yields `""`, not `null`. Use `const raw = process.env.CHAT_ID?.trim(); const chatId = raw ? raw : null;`
-- [ ] `src/config.test.ts`
-- [ ] **BUG-003** — delete `src/smoke.test.ts`, superseded by these real tests
-- [ ] **BUG-002** — widen `"lint"` to `biome check src scripts`, then `npm run lint:fix` to clear the 3 pre-existing violations in `scripts/update-progress.mjs`
+- [x] `src/types.ts` — `WorldPrice`, `VietnamPrice`, `PriceSnapshot` from guidelines §4, keeping the doc comments that cite FR ids
+- [x] `src/config.ts` — reads `process.env` **once**, exports a typed frozen `Config`; defaults live here, not at call sites; validates token presence (**FR-24**), IANA timezone, and cron expression; `chatId` is `string | null` because absent is legal (**FR-11**)
+- [x] **BUG-001** — normalise `CHAT_ID` explicitly. `--env-file` parses a bare `CHAT_ID=` as `""`, so `process.env.CHAT_ID ?? null` yields `""`, not `null`. Use `const raw = process.env.CHAT_ID?.trim(); const chatId = raw ? raw : null;`
+- [x] `src/config.test.ts`
+- [x] **BUG-003** — delete `src/smoke.test.ts`, superseded by these real tests
+- [x] **BUG-002** — widen `"lint"` to `biome check src scripts`, then `npm run lint:fix` to clear the 3 pre-existing violations in `scripts/update-progress.mjs`
 
 **Out of scope:** anything that *reads* config. Just the module.
 
 **Verify**
 
-- [ ] Test: missing token throws, and the message names the variable
-- [ ] Test: unset `CHAT_ID` yields `null` rather than throwing
-- [ ] Test: **empty-string** `CHAT_ID` also yields `null`, not `""` (**BUG-001** — this is the case that actually occurs, since `.env` ships with a bare `CHAT_ID=`)
-- [ ] Test: defaults applied when optional vars are unset
-- [ ] Test: an invalid timezone string is rejected
-- [ ] `npm run lint` now reports on `scripts/` too, and passes (**BUG-002**)
-- [ ] `src/smoke.test.ts` is gone and `npm test` still discovers the real tests (**BUG-003**)
-- [ ] Grep the diff — no token value in any log line (**FR-25**)
-- [ ] `npm run check` green
+- [x] Test: missing token throws, and the message names the variable
+- [x] Test: unset `CHAT_ID` yields `null` rather than throwing
+- [x] Test: **empty-string** `CHAT_ID` also yields `null`, not `""` (**BUG-001** — this is the case that actually occurs, since `.env` ships with a bare `CHAT_ID=`)
+- [x] Test: defaults applied when optional vars are unset
+- [x] Test: an invalid timezone string is rejected
+- [x] `npm run lint` now reports on `scripts/` too, and passes (**BUG-002**)
+- [x] `src/smoke.test.ts` is gone and `npm test` still discovers the real tests (**BUG-003**)
+- [x] Grep the diff — no token value in any log line (**FR-25**)
+- [x] `npm run check` green
 
 **Commit:** `feat: add typed config loader and domain types`
 
@@ -477,7 +477,7 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | | Task | Progress | Done | Est. |
 |---|---|---|---|---|
 | T0 | Scaffold | `████████████████████` | 14/14 | ~45 min |
-| T1 | Config + types | `░░░░░░░░░░░░░░░░░░░░` | 0/15 | ~1 h |
+| T1 | Config + types | `████████████████████` | 15/15 | ~1 h |
 | T2 | Walking skeleton bot 🎯 | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
 | T3 | World source | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1.5 h |
 | T4 | Vietnam source ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/16 | ~1.5 h |
@@ -486,4 +486,4 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | Scheduler | `░░░░░░░░░░░░░░░░░░░░` | 0/12 | ~1 h |
 | T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/13 | ~1 h |
-| | **Total** | `█░░░░░░░░░░░░░░░░░░░` | **14/142** | **~12 h** |
+| | **Total** | `████░░░░░░░░░░░░░░░░` | **29/142** | **~12 h** |

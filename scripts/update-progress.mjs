@@ -8,8 +8,8 @@
 // Nothing else in the document is touched.
 
 import { readFile, writeFile } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const FILE = join(dirname(fileURLToPath(import.meta.url)), "..", "DEVELOPMENT_PLAN.md");
 const CHECK_ONLY = process.argv.includes("--check");
@@ -58,7 +58,9 @@ for (const [i, line] of lines.entries()) {
     const task = /^(T\d+)\b/.exec(heading[1]);
     // A non-task h2 (Coverage matrix, Risks, Task tracker) closes the current task,
     // so trailing checkboxes can never be miscounted into T9.
-    currentTask = task ? { id: task[1], phase: currentPhase, done: 0, total: 0, barIndex: -1 } : null;
+    currentTask = task
+      ? { id: task[1], phase: currentPhase, done: 0, total: 0, barIndex: -1 }
+      : null;
     if (currentTask) tasks.push(currentTask);
     continue;
   }
@@ -104,7 +106,9 @@ if (overallBarIndex >= 0) lines[overallBarIndex] = barLine(totalDone, totalAll);
 
 for (const [i, line] of lines.entries()) {
   // Header: | **Total** | 10 tasks · 136 checkpoints · ~12 hours |
-  const header = /^\|\s*\*\*Total\*\*\s*\|\s*\d+ tasks · \d+ checkpoints · (.+?)\s*\|\s*$/.exec(line);
+  const header = /^\|\s*\*\*Total\*\*\s*\|\s*\d+ tasks · \d+ checkpoints · (.+?)\s*\|\s*$/.exec(
+    line,
+  );
   if (header) {
     lines[i] = `| **Total** | ${tasks.length} tasks · ${totalAll} checkpoints · ${header[1]} |`;
     continue;
@@ -114,25 +118,33 @@ for (const [i, line] of lines.entries()) {
   const phaseRow = /^\|\s*(\d+)\s*·\s*([^|]+?)\s*\|\s*`[█░]+`\s*\|\s*\d+\/\d+\s*\|\s*$/.exec(line);
   if (phaseRow) {
     const p = phases.get(Number(phaseRow[1])) ?? { done: 0, total: 0 };
-    lines[i] = `| ${phaseRow[1]} · ${phaseRow[2]} | \`${bar(p.done, p.total, 10)}\` | ${p.done}/${p.total} |`;
+    lines[i] =
+      `| ${phaseRow[1]} · ${phaseRow[2]} | \`${bar(p.done, p.total, 10)}\` | ${p.done}/${p.total} |`;
     continue;
   }
 
   // Tracker row: | T0 | Scaffold | `░░░…` | 0/14 | ~45 min |
   const taskRow =
-    /^\|\s*(T\d+)\s*\|\s*([^|]+?)\s*\|\s*`[█░]+`\s*\|\s*\d+\/\d+\s*\|\s*([^|]*?)\s*\|\s*$/.exec(line);
+    /^\|\s*(T\d+)\s*\|\s*([^|]+?)\s*\|\s*`[█░]+`\s*\|\s*\d+\/\d+\s*\|\s*([^|]*?)\s*\|\s*$/.exec(
+      line,
+    );
   if (taskRow) {
     const t = byId.get(taskRow[1]);
     if (t) {
-      lines[i] = `| ${t.id} | ${taskRow[2]} | \`${bar(t.done, t.total, 20)}\` | ${t.done}/${t.total} | ${taskRow[3]} |`;
+      lines[i] =
+        `| ${t.id} | ${taskRow[2]} | \`${bar(t.done, t.total, 20)}\` | ${t.done}/${t.total} | ${taskRow[3]} |`;
     }
     continue;
   }
 
   // Tracker total: | | **Total** | `░░░…` | **0/136** | **~12 h** |
-  const totalRow = /^\|\s*\|\s*\*\*Total\*\*\s*\|\s*`[█░]+`\s*\|\s*\*\*\d+\/\d+\*\*\s*\|\s*(.*?)\s*\|\s*$/.exec(line);
+  const totalRow =
+    /^\|\s*\|\s*\*\*Total\*\*\s*\|\s*`[█░]+`\s*\|\s*\*\*\d+\/\d+\*\*\s*\|\s*(.*?)\s*\|\s*$/.exec(
+      line,
+    );
   if (totalRow) {
-    lines[i] = `| | **Total** | \`${bar(totalDone, totalAll, 20)}\` | **${totalDone}/${totalAll}** | ${totalRow[1]} |`;
+    lines[i] =
+      `| | **Total** | \`${bar(totalDone, totalAll, 20)}\` | **${totalDone}/${totalAll}** | ${totalRow[1]} |`;
   }
 }
 
@@ -142,12 +154,20 @@ const changed = out !== src;
 
 for (const t of tasks) {
   const flag = t.done === t.total && t.total > 0 ? "✓" : " ";
-  console.log(`  ${flag} ${t.id.padEnd(3)} ${bar(t.done, t.total, 20)} ${String(t.done).padStart(3)}/${t.total}`);
+  console.log(
+    `  ${flag} ${t.id.padEnd(3)} ${bar(t.done, t.total, 20)} ${String(t.done).padStart(3)}/${t.total}`,
+  );
 }
-console.log(`\n  Total ${bar(totalDone, totalAll, 20)} ${totalDone}/${totalAll}  (${pct(totalDone, totalAll)}%)\n`);
+console.log(
+  `\n  Total ${bar(totalDone, totalAll, 20)} ${totalDone}/${totalAll}  (${pct(totalDone, totalAll)}%)\n`,
+);
 
 if (CHECK_ONLY) {
-  console.log(changed ? "DEVELOPMENT_PLAN.md is out of date — run: npm run progress" : "DEVELOPMENT_PLAN.md is up to date.");
+  console.log(
+    changed
+      ? "DEVELOPMENT_PLAN.md is out of date — run: npm run progress"
+      : "DEVELOPMENT_PLAN.md is up to date.",
+  );
   process.exit(changed ? 1 : 0);
 }
 

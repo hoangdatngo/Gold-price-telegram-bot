@@ -304,6 +304,10 @@ npm test          # node --test "src/**/*.test.ts"
 
 `npm run check` is the gate. It must pass before every commit and in CI.
 
+Lint covers `src` and `scripts` — the code we ship and the tooling we maintain.
+`.claude/skills/**` is deliberately excluded: those scripts are agent tooling with their
+own conventions, and pulling them in would couple skill edits to the build gate.
+
 `engines` is `>=24`, not `>=20`, because native TypeScript execution requires it.
 
 `tsconfig.json`:
