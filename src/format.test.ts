@@ -172,3 +172,32 @@ test("getSnapshot returns both null when everything is down", async () => {
   // And that snapshot must still format (FR-22).
   assert.ok(formatMessage(snap, { timezone: TZ }).length > 0);
 });
+
+test("a flat market shows neither arrow, and never a signed zero", () => {
+  // BUG-015. Branching on the raw value made 0 render "▲ +0.00%" — an up arrow on a
+  // market that did not move — and tiny negatives render "-0.00%", which reads as a typo.
+  const base = { price: 4377.6, source: "gold-api" as const, asOf: WORLD.asOf };
+  for (const pct of [0, -0.001, 0.004, -0.004]) {
+    const out = formatMessage(
+      { world: { ...base, changePct: pct }, vietnam: null },
+      { timezone: TZ },
+    );
+    const line = out.match(/Day .*/)?.[0] ?? "";
+    assert.equal(line, "Day ▬ 0.00%", `changePct ${pct} should read flat`);
+    assert.ok(!line.includes("-0.00"), "no signed zero");
+    assert.ok(!line.includes("▲") && !line.includes("▼"), "no directional arrow when flat");
+  }
+});
+
+test("the arrow agrees with the digits shown, not the raw value", () => {
+  const base = { price: 4377.6, source: "gold-api" as const, asOf: WORLD.asOf };
+  const line = (pct: number) =>
+    formatMessage({ world: { ...base, changePct: pct }, vietnam: null }, { timezone: TZ }).match(
+      /Day .*/,
+    )?.[0];
+  // Rounds up to a visible move → arrow appears.
+  assert.equal(line(0.005), "Day ▲ +0.01%");
+  assert.equal(line(-0.005), "Day ▼ -0.01%");
+  // Rounds down to nothing → flat, matching the digits.
+  assert.equal(line(0.0049), "Day ▬ 0.00%");
+});

@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 1 Minor · 2 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -14,11 +14,13 @@
 |---|---|---|---|---|
 | BUG-004 | Nit | T0 | No `.gitattributes`; line-ending behaviour depends on each machine's config | 2026-08-18 |
 | BUG-009 | Minor | T2 | No automated coverage for `src/index.ts`; command replies can regress undetected | 2026-08-18 |
+| BUG-015 | Nit | T5 | A flat market renders `Day ▲ +0.00%` — the arrow implies a rise | 2026-08-18 |
 
 ## Resolved
 
 | ID | Sev | Task | Summary | Fixed |
 |---|---|---|---|---|
+| BUG-014 | Minor | T5 | `label` unrendered — **won't fix**, heading kept stable by choice | 2026-08-18 |
 | BUG-001 | Minor | T0 → T1 | `CHAT_ID=` parsed as `""`, not `undefined` | 2026-08-18 |
 | BUG-002 | Minor | T0 → T1 | Committed `.mjs` files were outside lint coverage | 2026-08-18 |
 | BUG-003 | Minor | T0 → T1 | Nothing owned deleting `src/smoke.test.ts` | 2026-08-18 |
@@ -541,3 +543,100 @@ if (dayIn(PNJ_TIMEZONE, instant) !== `${dd}/${mm}/${yyyy}`) {
 
 Add cases for `32/13/…`, `00/00/…` and `31/02/…` to the existing rejection test, which
 currently only covers wrong *formats* and not impossible *values*.
+
+---
+
+### BUG-014 · `label` is fetched but never rendered, and the heading invents one
+
+- **Severity:** Minor — on reflection closer to a Nit; see the decision below
+- **Status:** **Won't fix** (decided 2026-08-18)
+- **Task:** T5
+- **Requirement:** FR-15b
+- **File:** `src/format.ts` — `vietnamBlock`; `src/types.ts` — `VietnamPrice.label`
+
+**Expected.** Either the product name from the feed reaches the message, or we do not
+collect it. Whichever we display should be what PNJ actually said (FR-15b).
+
+**Actual.** `vietnamBlock` renders `vietnam.branch` but never `vietnam.label`. `grep`
+confirms no consumer anywhere outside the type. Meanwhile the heading hardcodes the
+words *"SJC bar"*:
+
+```ts
+`🇻🇳 <b>Vietnam — SJC bar @ PNJ (${escapeHtml(vietnam.branch)})</b>`
+```
+
+So the one string PNJ gives us for the product — `Vàng miếng SJC 999.9` — is fetched,
+validated, defaulted and then thrown away, while the message asserts a product name of our
+own. Today they agree. If PNJ renames or re-grades the row, the message keeps claiming the
+old name and nothing fails.
+
+This is the shape of BUG-012 again: a field carried through the contract with no consumer,
+looking purposeful enough that a later change would wire it up carelessly.
+
+There is a second-order effect. The HTML-escaping test exercises `branch` only, because
+`label` is never rendered — so if someone does display `label` later, no test covers
+escaping it, even though it is the field most likely to carry punctuation.
+
+**Reproduce.** `grep -n "\.label" src/format.ts` → no matches. Render any snapshot: the
+product name never appears.
+
+**Suggested fix.** Prefer rendering it, since FR-15b is about honest attribution and the
+feed's own words are the most honest available:
+
+```ts
+`🇻🇳 <b>Vietnam — ${escapeHtml(vietnam.label)} @ PNJ (${escapeHtml(vietnam.branch)})</b>`
+```
+
+Add an escaping test against `label`. If instead the hardcoded heading is preferred, drop
+`label` from `VietnamPrice` and from `vietnam.ts`, as `changeAbs` was dropped.
+
+---
+
+### BUG-015 · A flat market renders an up arrow
+
+- **Severity:** Nit
+- **Status:** Open
+- **Task:** T5
+- **Requirement:** FR-13
+- **File:** `src/format.ts` — `worldBlock`
+
+**Expected.** FR-13 says ▲ when positive and ▼ when negative. Zero is neither.
+
+**Actual.** The test is `changePct >= 0`, so an unmoved market shows a rise:
+
+| `changePct` | Rendered |
+|---|---|
+| `0` | `Day ▲ +0.00%` |
+| `0.004` | `Day ▲ +0.00%` |
+| `-0.001` | `Day ▼ -0.00%` |
+| `-0.004` | `Day ▼ -0.00%` |
+
+Two oddities. A genuinely flat market claims an increase, and a tiny move renders a signed
+zero — `-0.00%` reads as a typo rather than a rounding artefact.
+
+Cosmetic: the number sits right beside the arrow, so nobody is misled about magnitude. But
+the arrow is the part a reader takes in at a glance, and on a quiet day it says the wrong
+thing.
+
+**Reproduce.** Format a snapshot with `changePct: 0` → `Day ▲ +0.00%`.
+
+**Suggested fix.** Branch on the *rounded* value, so the arrow agrees with the digits shown:
+
+```ts
+const shown = Number(world.changePct.toFixed(2));
+const arrow = shown > 0 ? "▲" : shown < 0 ? "▼" : "▬";
+const sign = shown > 0 ? "+" : shown < 0 ? "-" : "";
+lines.push(`Day ${arrow} ${sign}${Math.abs(shown).toFixed(2)}%`);
+```
+
+**Decision — won't fix, 2026-08-18.** Nothing is wrong today: FR-15b asks that the section
+be labelled as PNJ's quote for SJC bars naming the branch, and the hardcoded heading
+satisfies that literally. Unlike BUG-012, which held a figure that would have been
+arithmetically false if rendered, `label` is inert — rendering it, dropping it or leaving
+it all produce correct output. A stable, predictable heading was preferred over echoing the
+feed.
+
+The residual risk stands and is accepted: if PNJ renames or re-grades the row, the message
+keeps asserting the old product name and nothing fails. Revisit only if that happens, or if
+`label` ever gains a consumer — at which point it also needs the escaping test that
+currently covers `branch` only.

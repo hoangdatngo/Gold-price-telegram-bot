@@ -73,9 +73,15 @@ function worldBlock(world: WorldPrice | null, timeZone: string): string {
 
   // FR-13. Omit the line entirely when there is no change — never render null or NaN.
   if (world.changePct !== null) {
-    const arrow = world.changePct >= 0 ? "▲" : "▼";
-    const sign = world.changePct >= 0 ? "+" : "";
-    lines.push(`Day ${arrow} ${sign}${world.changePct.toFixed(2)}%`);
+    /**
+     * BUG-015: branch on the ROUNDED value, so the arrow agrees with the digits beside
+     * it. Testing the raw number made a flat market render "▲ +0.00%" — the arrow is
+     * what a reader takes in at a glance, and on a quiet day it said the wrong thing.
+     */
+    const shown = Number(world.changePct.toFixed(2));
+    const arrow = shown > 0 ? "▲" : shown < 0 ? "▼" : "▬";
+    const sign = shown > 0 ? "+" : shown < 0 ? "-" : "";
+    lines.push(`Day ${arrow} ${sign}${Math.abs(shown).toFixed(2)}%`);
   }
 
   // FR-14. Our fetch time: the world feed is live, so this is the honest stamp.
