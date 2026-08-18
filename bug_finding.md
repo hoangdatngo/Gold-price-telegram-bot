@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 1 Minor · 2 Nit |
+| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -14,13 +14,11 @@
 |---|---|---|---|---|
 | BUG-004 | Nit | T0 | No `.gitattributes`; line-ending behaviour depends on each machine's config | 2026-08-18 |
 | BUG-009 | Minor | T2 | No automated coverage for `src/index.ts`; command replies can regress undetected | 2026-08-18 |
-| BUG-015 | Nit | T5 | A flat market renders `Day ▲ +0.00%` — the arrow implies a rise | 2026-08-18 |
 
 ## Resolved
 
 | ID | Sev | Task | Summary | Fixed |
 |---|---|---|---|---|
-| BUG-014 | Minor | T5 | `label` unrendered — **won't fix**, heading kept stable by choice | 2026-08-18 |
 | BUG-001 | Minor | T0 → T1 | `CHAT_ID=` parsed as `""`, not `undefined` | 2026-08-18 |
 | BUG-002 | Minor | T0 → T1 | Committed `.mjs` files were outside lint coverage | 2026-08-18 |
 | BUG-003 | Minor | T0 → T1 | Nothing owned deleting `src/smoke.test.ts` | 2026-08-18 |
@@ -32,6 +30,8 @@
 | BUG-011 | Major | T3 | A malformed `chartPreviousClose` destroyed the FR-17 Yahoo fallback | 2026-08-18 |
 | BUG-012 | Minor | T3 | `changeAbs` mixed the futures move with the spot price; removed | 2026-08-18 |
 | BUG-013 | Minor | T4 | `parsePnjDate` accepted impossible dates and rolled them over silently | 2026-08-18 |
+| BUG-014 | Minor | T5 | `label` unrendered — **won't fix**, heading kept stable by choice | 2026-08-18 |
+| BUG-015 | Nit | T5 | Flat market rendered `▲ +0.00%`; arrow now follows the rounded value | 2026-08-18 |
 
 ---
 
@@ -595,7 +595,7 @@ Add an escaping test against `label`. If instead the hardcoded heading is prefer
 ### BUG-015 · A flat market renders an up arrow
 
 - **Severity:** Nit
-- **Status:** Open
+- **Status:** Fixed in a follow-up to T5
 - **Task:** T5
 - **Requirement:** FR-13
 - **File:** `src/format.ts` — `worldBlock`
