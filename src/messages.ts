@@ -11,6 +11,7 @@
 /** The commands the bot answers. `index.ts` registers a handler for each `name`. */
 export const COMMANDS = [
   { name: "price", description: "current gold price" },
+  { name: "gap", description: "vietnam vs world gold price" },
   { name: "help", description: "show this list" },
 ] as const;
 

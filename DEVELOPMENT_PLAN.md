@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | T0–T9 complete · T10 ready to execute |
+| **Status** | Complete |
 | **Last updated** | 2026-08-18 |
 | **Strategy** | Walking skeleton first, then fill in behind it |
 | **Total** | 11 tasks · 171 checkpoints · ~14.5 hours |
@@ -11,7 +11,7 @@
 ### Overall progress
 
 ```
-████████████████░░░░  84%   144/171
+████████████████████  100%   171/171
 ```
 
 | Phase | Progress | Done |
@@ -22,7 +22,7 @@
 | 3 · Presentation | `██████████` | 35/35 |
 | 4 · Scheduling | `██████████` | 12/12 |
 | 5 · Hardening | `██████████` | 24/24 |
-| 6 · Vietnam–world gap | `░░░░░░░░░░` | 0/27 |
+| 6 · Vietnam–world gap | `██████████` | 27/27 |
 
 ---
 
@@ -474,7 +474,7 @@ T5 proved degradation against fixtures. This proves it against the running bot �
 **~2.5 h** · depends on: T9 · adds **Trap 4**
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/27
+████████████████████  100%   27/27
 ```
 
 The feature the owner actually wants: how far PNJ's price sits above world import parity.
@@ -489,38 +489,38 @@ gap         = PNJ SJC sell − theoretical
 
 **Build**
 
-- [ ] `src/sources/fx.ts` — `fetchUsdVndRate()` from `https://www.vietcombank.com.vn/api/exchangerates?date=now`, selecting `Data[]` where `currencyCode === "USD"` and reading **`sell`** (**FR-29**)
-- [ ] Rates arrive as **strings** — `Number()` before validating, or every valid response is rejected
-- [ ] `asOf` from `UpdatedDate`, which **is** ISO-8601 — `new Date()` is correct here, unlike PNJ's field. Comment why, so nobody routes it through the Trap 3 parser
-- [ ] Magnitude guard: reject a rate outside 15.000–50.000 ₫/USD
-- [ ] Reuse `getJson` from `sources/http.ts` — timeout and User-Agent come free (**FR-20**, **FR-21**)
-- [ ] `src/types.ts` — `FxRate`, `GoldGap`, and `fx: FxRate | null` on `PriceSnapshot`
-- [ ] `src/gap.ts` — `computeGap(world, vietnam, fx)`, pure maths, no HTTP. Returns `null` if **any** input is null (**FR-31**)
-- [ ] Constants named and cited, not inline magic numbers (**PRD §4.4**)
-- [ ] `fromFallbackPrice` flag when the price came from Yahoo futures (**FR-28**)
-- [ ] Buy-side gap computed and warned on when implausible, but **not displayed** (**FR-32**)
-- [ ] `src/format.ts` — `fetchUsdVndRate` as a third `Promise.allSettled` entry (**FR-16**), gap section, and a compact `formatGapMessage`
-- [ ] `src/messages.ts` — `/gap` added to `COMMANDS`, so `/help` updates itself
-- [ ] `src/keyboard.ts` — `gapKeyboard()` and `GAP_REFRESH_CALLBACK`, a **distinct** callback id so refreshing a gap message re-renders the gap
-- [ ] `src/index.ts` — `/gap` handler and its refresh callback, following the `/price` pattern exactly (answer first per **BUG-017**, swallow only `message is not modified` per **FR-8**)
+- [x] `src/sources/fx.ts` — `fetchUsdVndRate()` from `https://www.vietcombank.com.vn/api/exchangerates?date=now`, selecting `Data[]` where `currencyCode === "USD"` and reading **`sell`** (**FR-29**)
+- [x] Rates arrive as **strings** — `Number()` before validating, or every valid response is rejected
+- [x] `asOf` from `UpdatedDate`, which **is** ISO-8601 — `new Date()` is correct here, unlike PNJ's field. Comment why, so nobody routes it through the Trap 3 parser
+- [x] Magnitude guard: reject a rate outside 15.000–50.000 ₫/USD
+- [x] Reuse `getJson` from `sources/http.ts` — timeout and User-Agent come free (**FR-20**, **FR-21**)
+- [x] `src/types.ts` — `FxRate`, `GoldGap`, and `fx: FxRate | null` on `PriceSnapshot`
+- [x] `src/gap.ts` — `computeGap(world, vietnam, fx)`, pure maths, no HTTP. Returns `null` if **any** input is null (**FR-31**)
+- [x] Constants named and cited, not inline magic numbers (**PRD §4.4**)
+- [x] `fromFallbackPrice` flag when the price came from Yahoo futures (**FR-28**)
+- [x] Buy-side gap computed and warned on when implausible, but **not displayed** (**FR-32**)
+- [x] `src/format.ts` — `fetchUsdVndRate` as a third `Promise.allSettled` entry (**FR-16**), gap section, and a compact `formatGapMessage`
+- [x] `src/messages.ts` — `/gap` added to `COMMANDS`, so `/help` updates itself
+- [x] `src/keyboard.ts` — `gapKeyboard()` and `GAP_REFRESH_CALLBACK`, a **distinct** callback id so refreshing a gap message re-renders the gap
+- [x] `src/index.ts` — `/gap` handler and its refresh callback, following the `/price` pattern exactly (answer first per **BUG-017**, swallow only `message is not modified` per **FR-8**)
 
 **Out of scope:** alerts on the gap, gap history, displaying the theoretical price or the buy-side gap, making the constants configurable.
 
 **Verify**
 
-- [ ] Test: the AC-15 fixture — spot `4395`, rate `26380`, sell `144_300_000` → theoretical `141.249.410 ₫`, gap `+3.050.590 ₫` (+2.16%)
-- [ ] Test: feeding the futures price instead of spot **fails** — the guard that makes Trap 4 real
-- [ ] Test: `computeGap` returns `null` when world, vietnam or fx is null, each in turn (**FR-31**)
-- [ ] Test: VCB fixture parses; string rates converted; missing USD row throws; implausible rate rejected; non-2xx throws; timeout and User-Agent asserted
-- [ ] Test: `fx: null` still renders both price sections with the gap unavailable (**FR-22a**)
-- [ ] Test: the buy-side guard fires on a deliberately wrong rate (**FR-32**)
-- [ ] Extend `src/degradation.test.ts` from two sources to three
-- [ ] **Mutation check** — break `÷ 0.82945` and the spot-vs-futures selection, confirm red, restore. Verify with `git diff`
-- [ ] Device: `/gap` returns a signed gap with the USD rate shown (**AC-14**)
-- [ ] Device: `/price` shows the gap section, and the 09:00 push therefore carries it (**FR-30**)
-- [ ] Live cross-check: compute the formula by hand against live VCB, gold-api and PNJ figures, and confirm the bot agrees (**AC-15**)
-- [ ] Live fault injection as in BUG-020: point the VCB URL at an invalid host, confirm `/price` degrades and `/gap` explains itself; revert and confirm with `git diff` (**AC-16**)
-- [ ] `npm run check` green
+- [x] Test: the AC-15 fixture — spot `4395`, rate `26380`, sell `144_300_000` → theoretical `141.249.410 ₫`, gap `+3.050.590 ₫` (+2.16%)
+- [x] Test: feeding the futures price instead of spot **fails** — the guard that makes Trap 4 real
+- [x] Test: `computeGap` returns `null` when world, vietnam or fx is null, each in turn (**FR-31**)
+- [x] Test: VCB fixture parses; string rates converted; missing USD row throws; implausible rate rejected; non-2xx throws; timeout and User-Agent asserted
+- [x] Test: `fx: null` still renders both price sections with the gap unavailable (**FR-22a**)
+- [x] Test: the buy-side guard fires on a deliberately wrong rate (**FR-32**)
+- [x] Extend `src/degradation.test.ts` from two sources to three
+- [x] **Mutation check** — break `÷ 0.82945` and the spot-vs-futures selection, confirm red, restore. Verify with `git diff`
+- [x] Device: `/gap` returns a signed gap with the USD rate shown (**AC-14**)
+- [x] Device: `/price` shows the gap section, and the 09:00 push therefore carries it (**FR-30**)
+- [x] Live cross-check: compute the formula by hand against live VCB, gold-api and PNJ figures, and confirm the bot agrees (**AC-15**)
+- [x] Live fault injection as in BUG-020: point the VCB URL at an invalid host, confirm `/price` degrades and `/gap` explains itself; revert and confirm with `git diff` (**AC-16**)
+- [x] `npm run check` green
 
 **Commit:** `feat: add vietnam-world gap with vietcombank exchange rate`
 
@@ -576,5 +576,5 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
 | T8 | Degradation hardening | `████████████████████` | 10/10 | ~1 h |
 | T9 | README + sweep | `████████████████████` | 14/14 | ~1 h |
-| T10 | Vietnam–world gap ⚠️ | `░░░░░░░░░░░░░░░░░░░░` | 0/27 | ~2.5 h |
-| | **Total** | `████████████████░░░░` | **144/171** | **~14.5 h** |
+| T10 | Vietnam–world gap ⚠️ | `████████████████████` | 27/27 | ~2.5 h |
+| | **Total** | `████████████████████` | **171/171** | **~14.5 h** |

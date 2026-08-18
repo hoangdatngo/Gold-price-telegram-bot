@@ -26,17 +26,23 @@ const PNJ_OK = {
   chinhanh: "hochiminh",
   updateDate: "17/08/2026 13:17:24",
 };
+const VCB_OK = {
+  UpdatedDate: "2026-08-17T10:24:25+07:00",
+  Data: [{ currencyCode: "USD", cash: "25970.00", transfer: "26000.00", sell: "26380.00" }],
+};
 
 type Fault = "ok" | "down" | "garbage" | "http500";
 
 /** A fetch that answers each upstream according to the fault assigned to it. */
-function faulty(faults: { gold?: Fault; yahoo?: Fault; pnj?: Fault }): FetchLike {
+function faulty(faults: { gold?: Fault; yahoo?: Fault; pnj?: Fault; vcb?: Fault }): FetchLike {
   return async (url) => {
     const [fault, body] = url.includes("gold-api")
       ? [faults.gold ?? "ok", GOLD_OK]
       : url.includes("pnj")
         ? [faults.pnj ?? "ok", PNJ_OK]
-        : [faults.yahoo ?? "ok", YAHOO_OK];
+        : url.includes("vietcombank")
+          ? [faults.vcb ?? "ok", VCB_OK]
+          : [faults.yahoo ?? "ok", YAHOO_OK];
 
     if (fault === "down") throw new Error("ECONNREFUSED");
     if (fault === "http500") return { ok: false, status: 500, json: async () => ({}) };
@@ -88,12 +94,61 @@ test("PNJ down renders the world section and marks Vietnam unavailable", async (
   assertNoPlaceholders(text);
 });
 
-test("all three down yields an explanation, never silence and never a throw", async () => {
+test("all sources down yields an explanation, never silence and never a throw", async () => {
   // FR-22.
-  const { snapshot, text } = await render({ gold: "down", yahoo: "down", pnj: "down" });
-  assert.deepEqual(snapshot, { world: null, vietnam: null });
+  const { snapshot, text } = await render({
+    gold: "down",
+    yahoo: "down",
+    pnj: "down",
+    vcb: "down",
+  });
+  assert.deepEqual(snapshot, { world: null, vietnam: null, fx: null });
   assert.ok(text.trim().length > 0);
   assert.match(text, /unavailable right now/i);
+  assertNoPlaceholders(text);
+});
+
+// ---- The gap's own degradation (FR-22a, FR-31, PRD §4.4) ---------------------------
+
+test("Vietcombank down renders both prices and marks only the gap unavailable", async () => {
+  // FR-22a. No substitute rate: a wrong one would move the gap by more than it is worth.
+  const { snapshot, text } = await render({ vcb: "down" });
+  assert.equal(snapshot.fx, null);
+  assert.ok(snapshot.world && snapshot.vietnam, "the price sections must be unaffected");
+  assert.match(text, /\$4,377\.60 \/oz/);
+  assert.match(text, /144\.200\.000 ₫/);
+  assert.match(text, /📊 <b>Vietnam vs World<\/b>\nunavailable right now/);
+  assertNoPlaceholders(text);
+});
+
+test("a Vietcombank 200 with the wrong shape degrades rather than guessing a rate", async () => {
+  const { snapshot, text } = await render({ vcb: "garbage" });
+  assert.equal(snapshot.fx, null);
+  assert.match(text, /Vietnam vs World<\/b>\nunavailable right now/);
+  assertNoPlaceholders(text);
+});
+
+test("PNJ down takes the gap with it, since the gap needs all three", async () => {
+  // FR-31: a partial gap would be a wrong one.
+  const { text } = await render({ pnj: "down" });
+  assert.match(text, /Vietnam vs World<\/b>\nunavailable right now/);
+  assertNoPlaceholders(text);
+});
+
+test("with every source healthy the gap renders with its rate", async () => {
+  const { text } = await render({});
+  // Sell 144.200.000 against spot 4377.60 at 26.380 — a few million, and signed.
+  assert.match(text, /📊 <b>Vietnam vs World — SJC sell<\/b>/);
+  assert.match(text, /[+-][\d.]+ ₫ {3}\([+-]\d+\.\d\d%\)/);
+  assert.match(text, /💵 USD 26\.380 \(Vietcombank\)/);
+  assertNoPlaceholders(text);
+});
+
+test("a gap derived from the futures fallback says so", async () => {
+  // FR-28. gold-api down means the world price is COMEX futures, ~$50 above spot, which
+  // moves the gap ~40%. Still shown, but never passed off as spot-derived.
+  const { text } = await render({ gold: "down" });
+  assert.match(text, /Vietnam vs World — SJC sell ⚠️ from futures price/);
   assertNoPlaceholders(text);
 });
 

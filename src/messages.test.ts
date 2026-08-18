@@ -14,7 +14,8 @@ import { COMMAND_LIST, COMMANDS, UNKNOWN_INPUT, WELCOME } from "./messages.ts";
  * the loop simply checks less, so a removed command passes. Naming them here gives the
  * assertion a source of truth the implementation cannot quietly change.
  */
-const REQUIRED_COMMANDS = ["price", "help"] as const;
+// FR-2, FR-26, FR-3 — the commands the PRD requires. Keep in step with PRD §4.
+const REQUIRED_COMMANDS = ["price", "gap", "help"] as const;
 
 test("every command the PRD requires appears in the list", () => {
   // FR-2 and FR-3.

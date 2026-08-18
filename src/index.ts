@@ -1,7 +1,7 @@
-import { Bot } from "grammy";
+import { Bot, type InlineKeyboard } from "grammy";
 import { loadConfig } from "./config.ts";
-import { formatMessage, getSnapshot } from "./format.ts";
-import { priceKeyboard, REFRESH_CALLBACK } from "./keyboard.ts";
+import { formatGapMessage, formatMessage, getSnapshot } from "./format.ts";
+import { GAP_REFRESH_CALLBACK, gapKeyboard, priceKeyboard, REFRESH_CALLBACK } from "./keyboard.ts";
 import { COMMAND_LIST, UNKNOWN_INPUT, WELCOME } from "./messages.ts";
 import { startScheduledPush } from "./scheduler.ts";
 import { isNotModified, startupErrorMessage } from "./telegram-errors.ts";
@@ -19,6 +19,12 @@ const bot = new Bot(config.telegramBotToken);
 async function priceMessage(): Promise<string> {
   const snapshot = await getSnapshot({ timezone: config.timezone });
   return formatMessage(snapshot, { timezone: config.timezone });
+}
+
+/** FR-26. The standalone gap message, shared by `/gap` and its refresh. */
+async function gapMessage(): Promise<string> {
+  const snapshot = await getSnapshot({ timezone: config.timezone });
+  return formatGapMessage(snapshot, { timezone: config.timezone });
 }
 
 /**
@@ -45,15 +51,33 @@ bot.command("price", async (ctx) => {
   });
 });
 
+/** FR-26. The gap on its own, for when that is the only number wanted. */
+bot.command("gap", async (ctx) => {
+  await ctx.reply(await gapMessage(), {
+    parse_mode: "HTML",
+    reply_markup: gapKeyboard(),
+  });
+});
+
 /**
  * FR-6. Re-fetch and edit in place, keeping the keyboard.
  *
- * FR-8: a price that has not moved makes Telegram reject the edit as "message is not
- * modified". That is a no-op, not a failure, so it alone is swallowed — anything else
- * still reaches `bot.catch`. FR-7: the spinner is cleared either way, which is why
- * `answerCallbackQuery` sits in `finally`.
+ * Shared by both refresh buttons so the FR-7 and FR-8 handling cannot drift between them.
+ *
+ * @param render Produces the replacement text.
+ * @param keyboard Rebuilt per edit, since grammY mutates the instance.
  */
-bot.callbackQuery(REFRESH_CALLBACK, async (ctx) => {
+async function refreshInPlace(
+  ctx: {
+    answerCallbackQuery: () => Promise<unknown>;
+    editMessageText: (
+      text: string,
+      other?: { parse_mode?: "HTML"; reply_markup?: InlineKeyboard },
+    ) => Promise<unknown>;
+  },
+  render: () => Promise<string>,
+  keyboard: () => InlineKeyboard,
+): Promise<void> {
   /**
    * BUG-017: answer first, and never let that call throw. It used to sit in a `finally`,
    * where its own failure replaced whatever the edit had thrown — and Telegram expires a
@@ -63,14 +87,23 @@ bot.callbackQuery(REFRESH_CALLBACK, async (ctx) => {
   await ctx.answerCallbackQuery().catch((err) => console.error("[answerCallbackQuery]", err));
 
   try {
-    await ctx.editMessageText(await priceMessage(), {
+    await ctx.editMessageText(await render(), {
       parse_mode: "HTML",
-      reply_markup: priceKeyboard(),
+      reply_markup: keyboard(),
     });
   } catch (err) {
     // FR-8: a price that has not moved is a no-op, not a failure. Nothing else is swallowed.
     if (!isNotModified(err)) throw err;
   }
+}
+
+bot.callbackQuery(REFRESH_CALLBACK, async (ctx) => {
+  await refreshInPlace(ctx, priceMessage, priceKeyboard);
+});
+
+/** FR-26. Its own callback id, so refreshing a gap message re-renders the gap. */
+bot.callbackQuery(GAP_REFRESH_CALLBACK, async (ctx) => {
+  await refreshInPlace(ctx, gapMessage, gapKeyboard);
 });
 
 /**

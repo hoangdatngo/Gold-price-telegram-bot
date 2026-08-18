@@ -1,0 +1,139 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { computeGap, theoreticalPrice } from "./gap.ts";
+import type { FxRate, VietnamPrice, WorldPrice } from "./types.ts";
+
+/**
+ * Fixed numbers throughout — the whole point of `gap.ts` being pure is that Trap 4 can be
+ * asserted against constants rather than a moving market. The figures come from the live
+ * cross-check recorded in PRD §6.1 Trap 4 and AC-15.
+ */
+
+const SPOT = 4395;
+const RATE = 26_380;
+
+/** AC-15: the value the formula must produce for SPOT and RATE. */
+const THEORETICAL = 141_249_410;
+
+const world = (over: Partial<WorldPrice> = {}): WorldPrice => ({
+  price: SPOT,
+  changePct: -0.58,
+  source: "gold-api",
+  asOf: new Date("2026-08-18T09:23:00Z"),
+  ...over,
+});
+
+const vietnam = (over: Partial<VietnamPrice> = {}): VietnamPrice => ({
+  buy: 141_300_000,
+  sell: 144_300_000,
+  label: "Vàng miếng SJC 999.9",
+  branch: "hochiminh",
+  updatedAt: new Date("2026-08-18T02:59:20Z"),
+  isStale: false,
+  ...over,
+});
+
+const fx = (over: Partial<FxRate> = {}): FxRate => ({
+  rate: RATE,
+  source: "vcb-sell",
+  asOf: new Date("2026-08-18T03:24:25Z"),
+  ...over,
+});
+
+// ---- The formula (PRD §4.4, AC-15) ------------------------------------------------
+
+test("theoretical price matches the formula computed independently", () => {
+  // [(4395 + 1) x 1.01 / 0.82945 x 26380] + 40000
+  assert.equal(Math.round(theoreticalPrice(SPOT, RATE)), THEORETICAL);
+});
+
+test("the AC-15 fixture produces the documented gap", () => {
+  const g = computeGap(world(), vietnam(), fx());
+  assert.ok(g);
+  assert.equal(Math.round(g.theoretical), THEORETICAL);
+  assert.equal(Math.round(g.sellGap), 3_050_590);
+  assert.equal(g.sellGapPct.toFixed(2), "2.16");
+});
+
+test("the buy-side gap lands near parity with the correct rate", () => {
+  // FR-32, Trap 4. This is the corroboration for choosing Vietcombank's sell rate: the
+  // market prices the buy side at parity, so a small number here means the rate is right.
+  const g = computeGap(world(), vietnam(), fx());
+  assert.ok(g);
+  assert.equal(Math.round(g.buyGap), 50_590);
+  assert.ok(Math.abs(g.buyGapPct) < 0.1, `expected near parity, got ${g.buyGapPct}%`);
+});
+
+test("Yahoo's interbank rate visibly breaks the buy-side guard", () => {
+  // The wrong rate still yields a plausible-looking sell gap, which is exactly why the
+  // buy side is the tell: ~0.7% out instead of ~0.04%.
+  const g = computeGap(world(), vietnam(), fx({ rate: 26_200 }));
+  assert.ok(g);
+  assert.ok(Math.abs(g.buyGapPct) > 0.5, `expected the guard to notice, got ${g.buyGapPct}%`);
+});
+
+test("the unit conversion is per lượng, not per ounce", () => {
+  // Guards the ÷ 0.82945. Dropping it would put the theoretical price ~17% low, which is
+  // still a plausible-looking number of VND.
+  const perLuong = theoreticalPrice(SPOT, RATE);
+  const perOunceIfDivisionDropped = (SPOT + 1) * 1.01 * RATE + 40_000;
+  assert.ok(perLuong > perOunceIfDivisionDropped * 1.15);
+  assert.ok(perLuong > 100_000_000 && perLuong < 200_000_000);
+});
+
+// ---- Trap 4: spot, never futures (FR-28) -------------------------------------------
+
+test("a gap built from the futures fallback is flagged", () => {
+  const g = computeGap(world({ source: "yahoo-fallback" }), vietnam(), fx());
+  assert.ok(g);
+  assert.equal(g.fromFallbackPrice, true);
+});
+
+test("a gap built from spot is not flagged", () => {
+  const g = computeGap(world(), vietnam(), fx());
+  assert.ok(g);
+  assert.equal(g.fromFallbackPrice, false);
+});
+
+test("the futures basis moves the gap far enough to matter", () => {
+  // ~$50 of contango is ~1.6M ₫ on the gap — about 40% of it. This asserts the size of
+  // the error the flag exists to disclose, so nobody later decides the flag is noise.
+  const spotGap = computeGap(world(), vietnam(), fx());
+  const futuresGap = computeGap(
+    world({ price: SPOT + 50, source: "yahoo-fallback" }),
+    vietnam(),
+    fx(),
+  );
+  assert.ok(spotGap && futuresGap);
+  const distortion = spotGap.sellGap - futuresGap.sellGap;
+  assert.ok(distortion > 1_500_000, `expected a large distortion, got ${Math.round(distortion)}`);
+  assert.ok(distortion / spotGap.sellGap > 0.3);
+});
+
+// ---- Degradation (FR-31) -----------------------------------------------------------
+
+test("returns null when the world price is missing", () => {
+  assert.equal(computeGap(null, vietnam(), fx()), null);
+});
+
+test("returns null when the Vietnam price is missing", () => {
+  assert.equal(computeGap(world(), null, fx()), null);
+});
+
+test("returns null when the exchange rate is missing", () => {
+  // FR-22a: no substitute rate. A wrong rate would move the gap by more than it is worth.
+  assert.equal(computeGap(world(), vietnam(), null), null);
+});
+
+test("returns null when everything is missing", () => {
+  assert.equal(computeGap(null, null, null), null);
+});
+
+// ---- Sign carries direction (FR-15d) -----------------------------------------------
+
+test("a Vietnamese price below parity produces a negative gap", () => {
+  const g = computeGap(world(), vietnam({ buy: 130_000_000, sell: 132_000_000 }), fx());
+  assert.ok(g);
+  assert.ok(g.sellGap < 0);
+  assert.ok(g.sellGapPct < 0);
+});

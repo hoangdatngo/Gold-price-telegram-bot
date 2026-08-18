@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { formatMessage, getSnapshot } from "./format.ts";
+import { formatGapMessage, formatMessage, getSnapshot } from "./format.ts";
+import { computeGap, theoreticalPrice } from "./gap.ts";
 import type { FetchLike } from "./sources/http.ts";
-import type { PriceSnapshot, VietnamPrice, WorldPrice } from "./types.ts";
+import type { FxRate, PriceSnapshot, VietnamPrice, WorldPrice } from "./types.ts";
 
 /** Fixtures only — no network, no clock dependency. */
+
+/** Matches the formatter's VND rendering, for asserting a value is absent from the output. */
+const VND_FMT = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 
 const TZ = "Asia/Ho_Chi_Minh";
 
@@ -24,7 +28,13 @@ const VIETNAM: VietnamPrice = {
   isStale: false,
 };
 
-const both: PriceSnapshot = { world: WORLD, vietnam: VIETNAM };
+const FX: FxRate = {
+  rate: 26_380,
+  source: "vcb-sell",
+  asOf: new Date("2026-08-17T03:24:25Z"),
+};
+
+const both: PriceSnapshot = { world: WORLD, vietnam: VIETNAM, fx: FX };
 const render = (s: PriceSnapshot) => formatMessage(s, { timezone: TZ, now: WORLD.asOf });
 
 // ---- Layout ------------------------------------------------------------------------
@@ -92,6 +102,7 @@ test("a stale quote is flagged, and still shows PNJ's date rather than now", () 
     {
       world: WORLD,
       vietnam: { ...VIETNAM, updatedAt: new Date("2026-08-15T02:21:15Z"), isStale: true },
+      fx: FX,
     },
     { timezone: TZ, now: new Date("2026-08-16T03:00:00Z") },
   );
@@ -103,19 +114,19 @@ test("a stale quote is flagged, and still shows PNJ's date rather than now", () 
 // ---- FR-15c / FR-19 / FR-22: degradation --------------------------------------------
 
 test("a missing world section still renders Vietnam", () => {
-  const out = render({ world: null, vietnam: VIETNAM });
+  const out = render({ world: null, vietnam: VIETNAM, fx: FX });
   assert.match(out, /🌍 <b>World<\/b>\nunavailable right now/);
   assert.match(out, /144\.200\.000 ₫/);
 });
 
 test("a missing Vietnam section still renders the world", () => {
-  const out = render({ world: WORLD, vietnam: null });
+  const out = render({ world: WORLD, vietnam: null, fx: FX });
   assert.match(out, /\$4,377\.60 \/oz/);
   assert.match(out, /🇻🇳 <b>Vietnam<\/b>\nunavailable right now/);
 });
 
 test("both missing yields an explanation, not silence and not a throw", () => {
-  const out = render({ world: null, vietnam: null });
+  const out = render({ world: null, vietnam: null, fx: FX });
   assert.match(out, /unavailable right now/i);
   assert.ok(out.trim().length > 0);
   assert.match(out, /🕐 /, "still tells the reader when this was");
@@ -128,13 +139,14 @@ test("upstream text is HTML-escaped", () => {
   const out = render({
     world: WORLD,
     vietnam: { ...VIETNAM, branch: "<script>alert(1)</script>" },
+    fx: FX,
   });
   assert.ok(!out.includes("<script>"), "raw markup must not survive");
   assert.match(out, /&lt;script&gt;/);
 });
 
 test("an ampersand in upstream text is escaped", () => {
-  const out = render({ world: WORLD, vietnam: { ...VIETNAM, branch: "Q1 & Q3" } });
+  const out = render({ world: WORLD, vietnam: { ...VIETNAM, branch: "Q1 & Q3" }, fx: FX });
   assert.match(out, /Q1 &amp; Q3/);
 });
 
@@ -163,12 +175,12 @@ test("getSnapshot tolerates one source failing", async () => {
   assert.equal(snap.vietnam?.sell, 144_200_000);
 });
 
-test("getSnapshot returns both null when everything is down", async () => {
+test("getSnapshot returns every field null when everything is down", async () => {
   const allDown: FetchLike = async () => {
     throw new Error("down");
   };
   const snap = await getSnapshot({ fetchFn: allDown, timezone: TZ });
-  assert.deepEqual(snap, { world: null, vietnam: null });
+  assert.deepEqual(snap, { world: null, vietnam: null, fx: null });
   // And that snapshot must still format (FR-22).
   assert.ok(formatMessage(snap, { timezone: TZ }).length > 0);
 });
@@ -179,7 +191,7 @@ test("a flat market shows neither arrow, and never a signed zero", () => {
   const base = { price: 4377.6, source: "gold-api" as const, asOf: WORLD.asOf };
   for (const pct of [0, -0.001, 0.004, -0.004]) {
     const out = formatMessage(
-      { world: { ...base, changePct: pct }, vietnam: null },
+      { world: { ...base, changePct: pct }, vietnam: null, fx: FX },
       { timezone: TZ },
     );
     const line = out.match(/Day .*/)?.[0] ?? "";
@@ -192,12 +204,101 @@ test("a flat market shows neither arrow, and never a signed zero", () => {
 test("the arrow agrees with the digits shown, not the raw value", () => {
   const base = { price: 4377.6, source: "gold-api" as const, asOf: WORLD.asOf };
   const line = (pct: number) =>
-    formatMessage({ world: { ...base, changePct: pct }, vietnam: null }, { timezone: TZ }).match(
-      /Day .*/,
-    )?.[0];
+    formatMessage(
+      { world: { ...base, changePct: pct }, vietnam: null, fx: FX },
+      { timezone: TZ },
+    ).match(/Day .*/)?.[0];
   // Rounds up to a visible move → arrow appears.
   assert.equal(line(0.005), "Day ▲ +0.01%");
   assert.equal(line(-0.005), "Day ▼ -0.01%");
   // Rounds down to nothing → flat, matching the digits.
   assert.equal(line(0.0049), "Day ▬ 0.00%");
+});
+
+// ---- The gap section (PRD §4.4, FR-26 to FR-32) --------------------------------------
+
+test("the gap section renders the sell-side figure and the rate", () => {
+  const out = render(both);
+  assert.match(out, /📊 <b>Vietnam vs World — SJC sell<\/b>/);
+  // Sell 144.200.000 against theoretical from spot 4377.60 at 26.380.
+  assert.match(out, /^\+[\d.]+ ₫ {3}\(\+\d+\.\d\d%\)$/m);
+  assert.match(out, /💵 USD 26\.380 \(Vietcombank\)/);
+});
+
+/**
+ * The ₫ amounts inside the gap block, as whole lines.
+ *
+ * Substring matching is unsafe here: the buy gap `509.518` is a substring of the sell gap
+ * `3.509.518`, so `includes()` reports a figure as displayed when it is not. Compare whole
+ * lines instead.
+ */
+function gapAmounts(message: string): string[] {
+  const block = message.slice(message.indexOf("📊"));
+  return block.split("\n").filter((line) => /^[+-][\d.]+ ₫/.test(line));
+}
+
+test("the gap block shows exactly one amount — the sell-side figure", () => {
+  // FR-32 and PRD §13: the theoretical price and the buy-side gap are computed as a
+  // correctness guard, not as output. One line means neither leaked.
+  const out = render(both);
+  const gap = computeGap(WORLD, VIETNAM, FX);
+  assert.ok(gap);
+
+  const amounts = gapAmounts(out);
+  assert.equal(amounts.length, 1, `expected one amount, got ${JSON.stringify(amounts)}`);
+  assert.match(
+    amounts[0] ?? "",
+    new RegExp(`^\\+${escapeRe(VND_FMT.format(Math.round(gap.sellGap)))} ₫`),
+  );
+
+  const theoretical = VND_FMT.format(Math.round(theoreticalPrice(WORLD.price, FX.rate)));
+  assert.ok(!out.includes(theoretical), "theoretical must stay internal");
+});
+
+/** Escape a formatted number for use in a RegExp — `.` is the vi-VN group separator. */
+function escapeRe(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+test("a missing exchange rate leaves both price sections intact", () => {
+  // FR-22a.
+  const out = render({ world: WORLD, vietnam: VIETNAM, fx: null });
+  assert.match(out, /\$4,377\.60 \/oz/);
+  assert.match(out, /144\.200\.000 ₫/);
+  assert.match(out, /📊 <b>Vietnam vs World<\/b>\nunavailable right now/);
+});
+
+test("a negative gap renders with a minus sign, not a stray double sign", () => {
+  // FR-15d: the sign carries the direction, so it must be exactly one character.
+  const cheap = { ...VIETNAM, buy: 130_000_000, sell: 132_000_000 };
+  const out = render({ world: WORLD, vietnam: cheap, fx: FX });
+  assert.match(out, /^-[\d.]+ ₫ {3}\(-\d+\.\d\d%\)$/m);
+  assert.ok(!out.includes("--"), "no doubled sign");
+  assert.ok(!out.includes("+-"), "no mixed sign");
+});
+
+test("a futures-derived gap is flagged in the heading", () => {
+  // FR-28.
+  const out = render({ world: { ...WORLD, source: "yahoo-fallback" }, vietnam: VIETNAM, fx: FX });
+  assert.match(out, /Vietnam vs World — SJC sell ⚠️ from futures price/);
+});
+
+// ---- /gap (FR-26) --------------------------------------------------------------------
+
+test("formatGapMessage shows the gap without the price sections", () => {
+  const out = formatGapMessage(both, { timezone: TZ, now: WORLD.asOf });
+  assert.match(out, /📊 <b>Vietnam vs World — SJC sell<\/b>/);
+  assert.ok(!out.includes("/oz"), "no world block");
+  assert.ok(!out.includes("per lượng"), "no vietnam block");
+  assert.match(out, /🕐 /, "still says when this was");
+});
+
+test("formatGapMessage always produces a reply, even with nothing available", () => {
+  // FR-22 applies here too: silence is a failure.
+  const out = formatGapMessage({ world: null, vietnam: null, fx: null }, { timezone: TZ });
+  assert.ok(out.trim().length > 0);
+  assert.match(out, /unavailable right now/i);
+  for (const leak of ["undefined", "NaN", "null", "Invalid Date"]) {
+    assert.ok(!out.includes(leak), `must not contain ${leak}`);
+  }
 });

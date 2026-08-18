@@ -1,7 +1,9 @@
+import { computeGap } from "./gap.ts";
+import { fetchUsdVndRate } from "./sources/fx.ts";
 import type { FetchLike } from "./sources/http.ts";
 import { fetchVietnamPrice } from "./sources/vietnam.ts";
 import { fetchWorldPrice } from "./sources/world.ts";
-import type { PriceSnapshot, VietnamPrice, WorldPrice } from "./types.ts";
+import type { GoldGap, PriceSnapshot, VietnamPrice, WorldPrice } from "./types.ts";
 
 /**
  * Reads both markets and composes the Telegram message.
@@ -113,10 +115,41 @@ function vietnamBlock(vietnam: VietnamPrice | null, timeZone: string): string {
 }
 
 /**
- * Fetch both markets, tolerating either failing.
+ * The gap block (PRD §4.4).
+ *
+ * Shows the sell-side figure only. The theoretical price and the buy-side gap are computed
+ * but not rendered — the owner tracks what he would actually pay, and the buy side earns
+ * its keep as a correctness guard rather than as display (FR-32).
+ *
+ * The rate is printed because it is the volatile input: without it, a bad exchange rate is
+ * indistinguishable from a real market move (Trap 4).
+ */
+function gapBlock(gap: GoldGap | null): string {
+  // FR-31. Needs all three inputs; a partial answer would be a wrong one.
+  if (!gap) return "📊 <b>Vietnam vs World</b>\nunavailable right now";
+
+  const heading = gap.fromFallbackPrice
+    ? // FR-28. ~$50 of basis is ~1.6M ₫ on the gap, so say where the number came from
+      // rather than let a futures-derived figure pass as spot-based.
+      "Vietnam vs World — SJC sell ⚠️ from futures price"
+    : "Vietnam vs World — SJC sell";
+
+  // FR-15d. The sign carries the direction: + means Vietnamese gold is the dearer side.
+  const sign = gap.sellGap >= 0 ? "+" : "-";
+  const pct = `${sign}${Math.abs(gap.sellGapPct).toFixed(2)}%`;
+
+  return [
+    `📊 <b>${escapeHtml(heading)}</b>`,
+    `${sign}${VND.format(Math.abs(gap.sellGap))} ₫   (${pct})`,
+    `💵 USD ${VND.format(gap.rate)} (Vietcombank)`,
+  ].join("\n");
+}
+
+/**
+ * Fetch all three upstreams, tolerating any of them failing.
  *
  * `Promise.allSettled`, never `Promise.all` (FR-16) — one dead upstream must not cancel
- * the other. Failures are logged so an operator can see which source is down, and
+ * the others. Failures are logged so an operator can see which source is down, and
  * surface to the caller as `null`.
  */
 export async function getSnapshot(
@@ -125,17 +158,22 @@ export async function getSnapshot(
   const timezone = options.timezone ?? DEFAULT_TIMEZONE;
   const fetchFn = options.fetchFn ?? fetch;
 
-  const [world, vietnam] = await Promise.allSettled([
+  const [world, vietnam, fx] = await Promise.allSettled([
     fetchWorldPrice(fetchFn),
     fetchVietnamPrice(fetchFn, { timezone, now: options.now }),
+    fetchUsdVndRate(fetchFn),
   ]);
 
   if (world.status === "rejected") console.error("[world]", world.reason);
   if (vietnam.status === "rejected") console.error("[vietnam]", vietnam.reason);
+  if (fx.status === "rejected") console.error("[fx]", fx.reason);
 
   return {
     world: world.status === "fulfilled" ? world.value : null,
     vietnam: vietnam.status === "fulfilled" ? vietnam.value : null,
+    // FR-22a. No fallback rate: a substituted one would move the gap by more than the gap
+    // is worth, so the gap goes unavailable rather than becoming confidently wrong.
+    fx: fx.status === "fulfilled" ? fx.value : null,
   };
 }
 
@@ -168,5 +206,31 @@ export function formatMessage(
     worldBlock(snapshot.world, timeZone),
     "",
     vietnamBlock(snapshot.vietnam, timeZone),
+    "",
+    // FR-30. The gap rides along with /price, and therefore with the scheduled push.
+    gapBlock(computeGap(snapshot.world, snapshot.vietnam, snapshot.fx)),
+  ].join("\n");
+}
+
+/**
+ * Compose the standalone `/gap` reply — the same block, without the price sections.
+ *
+ * FR-26. Always returns something printable, for the same reason `formatMessage` does:
+ * a missing input degrades to an explanation, never silence (FR-22, FR-31).
+ */
+export function formatGapMessage(
+  snapshot: PriceSnapshot,
+  options: { timezone?: string; now?: Date } = {},
+): string {
+  const timeZone = options.timezone ?? DEFAULT_TIMEZONE;
+  const now = options.now ?? new Date();
+  const gap = computeGap(snapshot.world, snapshot.vietnam, snapshot.fx);
+
+  return [
+    "🥇 <b>Gold Price</b>",
+    "",
+    gapBlock(gap),
+    "",
+    `🕐 ${clock(now, timeZone)} (${offsetLabel(now, timeZone)})`,
   ].join("\n");
 }
