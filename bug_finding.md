@@ -29,6 +29,7 @@
 | BUG-010 | Nit | docs | `/review` flagged FR-1-mandated chat-id logging as a Blocker | 2026-08-18 |
 | BUG-011 | Major | T3 | A malformed `chartPreviousClose` destroyed the FR-17 Yahoo fallback | 2026-08-18 |
 | BUG-012 | Minor | T3 | `changeAbs` mixed the futures move with the spot price; removed | 2026-08-18 |
+| BUG-013 | Minor | T4 | `parsePnjDate` accepted impossible dates and rolled them over silently | 2026-08-18 |
 
 ---
 
@@ -489,3 +490,54 @@ trap. That means updating the type in `TECHNICAL_GUIDELINES.md` §4 as well.
 
 If it is kept, the doc comment must say plainly that it is the COMEX futures move and must
 not be rendered beside the spot price.
+
+---
+
+### BUG-013 · `parsePnjDate` accepts impossible dates and rolls them over
+
+- **Severity:** Minor
+- **Status:** Fixed in a follow-up to T4
+- **Task:** T4
+- **Requirement:** Trap 3 (PRD §6.1), FR-15, FR-15a
+- **File:** `src/sources/vietnam.ts` — `parsePnjDate`
+
+**Expected.** A corrupted `updateDate` is rejected loudly. The entire point of Trap 3 is
+that a wrong timestamp must never reach the message quietly.
+
+**Actual.** `UPDATE_DATE_PATTERN` validates the *shape* (`\d{2}/\d{2}/\d{4} …`) but not the
+*ranges*, and `Date.UTC` rolls out-of-range components over without complaint:
+
+| Input | Parsed as |
+|---|---|
+| `32/13/2026 25:70:70` | `2027-02-01T19:11:10Z` — over a year late |
+| `00/00/2026 00:00:00` | `2025-11-29T17:00:00Z` |
+| `31/02/2026 12:00:00` | `2026-03-03T05:00:00Z` |
+
+Two consequences, both silent. The Vietnam section would display a quote time that never
+existed, violating FR-15's requirement that it show PNJ's actual time. And `isStale`
+compares calendar days against that fabricated date, so the freshness flag (FR-15a) would
+be wrong too — `32/13/2026` lands in the future, so a stale quote could read as current.
+
+There is an irony worth stating: the parser exists because `new Date()` produces
+`Invalid Date` on this format. `Invalid Date` at least renders visibly as "Invalid Date".
+Silent rollover is quieter, and quieter is worse for a trap whose whole hazard is
+plausible-looking wrong output.
+
+**Reproduce.**
+
+```js
+parsePnjDate("32/13/2026 25:70:70");   // → 2027-02-01T19:11:10.000Z, no error
+```
+
+**Suggested fix.** Round-trip the parse and reject anything that did not survive intact:
+
+```ts
+const instant = new Date(naiveUtc - zoneOffsetMs(PNJ_TIMEZONE, new Date(naiveUtc)));
+// Reject rollover: the components must come back out unchanged.
+if (dayIn(PNJ_TIMEZONE, instant) !== `${dd}/${mm}/${yyyy}`) {
+  throw new Error(`PNJ updateDate: impossible date ${JSON.stringify(raw)}`);
+}
+```
+
+Add cases for `32/13/…`, `00/00/…` and `31/02/…` to the existing rejection test, which
+currently only covers wrong *formats* and not impossible *values*.

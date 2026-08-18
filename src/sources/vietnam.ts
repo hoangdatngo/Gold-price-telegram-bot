@@ -50,6 +50,22 @@ function dayIn(timeZone: string, at: Date): string {
   }).format(at);
 }
 
+/** An instant rendered back in PNJ's own `DD/MM/YYYY HH:mm:ss` format, in Vietnam time. */
+function pnjTimestamp(at: Date): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: PNJ_TIMEZONE,
+    hourCycle: "h23",
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(at);
+  const field = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${field("day")}/${field("month")}/${field("year")} ${field("hour")}:${field("minute")}:${field("second")}`;
+}
+
 /** How far `timeZone` sits from UTC at `at`, in milliseconds. */
 function zoneOffsetMs(timeZone: string, at: Date): number {
   const parts = new Intl.DateTimeFormat("en-US", {
@@ -104,6 +120,19 @@ export function parsePnjDate(raw: string): Date {
   const instant = new Date(naiveUtc - zoneOffsetMs(PNJ_TIMEZONE, new Date(naiveUtc)));
   if (Number.isNaN(instant.getTime()))
     throw new Error(`PNJ updateDate: unparseable ${JSON.stringify(raw)}`);
+  /**
+   * BUG-013: the pattern validates shape, not ranges, and `Date.UTC` rolls out-of-range
+   * components over in silence — `32/13/2026 25:70:70` becomes February 2027. Rendering
+   * the instant back and demanding it match rejects every rollover, including time-only
+   * ones like `13:70:00` that stay on the same calendar day.
+   *
+   * A wrong-but-plausible timestamp is worse than an outright failure here: it would be
+   * shown as PNJ's real quote time and would silently skew `isStale`.
+   */
+  if (pnjTimestamp(instant) !== `${dd}/${mm}/${yyyy} ${hh}:${min}:${ss}`) {
+    throw new Error(`PNJ updateDate: impossible date ${JSON.stringify(raw)}`);
+  }
+
   return instant;
 }
 

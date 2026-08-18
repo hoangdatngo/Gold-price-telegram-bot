@@ -164,3 +164,28 @@ test("sends a timeout signal and a User-Agent", async () => {
   assert.ok(signal);
   assert.match(ua ?? "", /Mozilla/);
 });
+
+test("rejects impossible dates instead of rolling them over", async () => {
+  // BUG-013. The pattern validates shape, not ranges, and Date.UTC rolls over silently:
+  // 32/13/2026 used to parse to February 2027 with no error. A wrong-but-plausible
+  // timestamp is worse than a failure — it would display as PNJ's real quote time and
+  // skew isStale.
+  for (const impossible of [
+    "32/13/2026 25:70:70",
+    "00/00/2026 00:00:00",
+    "31/02/2026 12:00:00",
+    // Time-only rollover: stays on the same calendar day, so a date-only check misses it.
+    "17/08/2026 13:70:00",
+    "17/08/2026 24:00:00",
+  ]) {
+    assert.throws(() => parsePnjDate(impossible), /impossible date/, `should reject ${impossible}`);
+  }
+});
+
+test("a valid timestamp still survives the round-trip check", () => {
+  assert.equal(parsePnjDate("17/08/2026 13:17:24").toISOString(), "2026-08-17T06:17:24.000Z");
+  // Boundaries that are legal and must not be rejected.
+  assert.ok(!Number.isNaN(parsePnjDate("01/01/2026 00:00:00").getTime()));
+  assert.ok(!Number.isNaN(parsePnjDate("31/12/2026 23:59:59").getTime()));
+  assert.ok(!Number.isNaN(parsePnjDate("29/02/2028 12:00:00").getTime()), "leap day");
+});
