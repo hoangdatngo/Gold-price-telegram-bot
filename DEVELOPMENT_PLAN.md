@@ -11,7 +11,7 @@
 ### Overall progress
 
 ```
-████████████████░░░░  83%   120/144
+██████████████████░░  90%   130/144
 ```
 
 | Phase | Progress | Done |
@@ -21,7 +21,7 @@
 | 2 · Data layer | `██████████` | 30/30 |
 | 3 · Presentation | `██████████` | 35/35 |
 | 4 · Scheduling | `██████████` | 12/12 |
-| 5 · Hardening | `░░░░░░░░░░` | 0/24 |
+| 5 · Hardening | `████░░░░░░` | 10/24 |
 
 ---
 
@@ -385,26 +385,32 @@ The largest task, and where the TypeScript choice earns its keep. The nullable m
 **~1 h** · depends on: T6
 
 ```
-░░░░░░░░░░░░░░░░░░░░  0%   0/10
+████████████████████  100%   10/10
 ```
 
 T5 proved degradation against fixtures. This proves it against the running bot — the integration wiring is a separate failure surface from the formatting logic, and only this task covers it.
 
 **Build**
 
-- [ ] Fix whatever the fault injection below surfaces (often nothing new is needed)
+- [x] Fix whatever the fault injection below surfaces (often nothing new is needed)
 
-**Verify** — point URLs at bad hosts, one at a time
+**Verify** — inject faults through `getSnapshot`'s `fetchFn`
 
-- [ ] gold-api unreachable → `/price` still replies via the Yahoo fallback (**AC-8**)
-- [ ] Yahoo unreachable → price shown, day change silently omitted (**FR-18**)
-- [ ] PNJ unreachable → world renders, Vietnam marked unavailable (**AC-9**)
-- [ ] All three unreachable → explanatory message, no crash, no silence (**FR-22**)
-- [ ] Bot still alive and responsive after every case above (**FR-23**)
-- [ ] Simulate a slow source → reply within ~8s, no indefinite hang (**FR-20**)
-- [ ] A 200 with unexpected JSON degrades rather than rendering `undefined`
-- [ ] **Revert every URL change** before committing
-- [ ] `npm run check` green
+> **Method changed during T8.** The plan originally said to point source URLs at bad hosts.
+> `getSnapshot` gained an injectable `fetchFn` in T5, after this task was written, and
+> injecting faults there exercises the same integration path — both source modules, their
+> validation and fallbacks, `allSettled`, and the formatter — with no source edits to
+> revert. It also leaves permanent regression tests rather than a one-off manual pass.
+
+- [x] gold-api unreachable → `/price` still replies via the Yahoo fallback (**AC-8**)
+- [x] Yahoo unreachable → price shown, day change silently omitted (**FR-18**)
+- [x] PNJ unreachable → world renders, Vietnam marked unavailable (**AC-9**)
+- [x] All three unreachable → explanatory message, no crash, no silence (**FR-22**)
+- [x] Bot still alive and responsive after every case above (**FR-23**)
+- [x] Simulate a slow source → reply within ~8s, no indefinite hang (**FR-20**)
+- [x] A 200 with unexpected JSON degrades rather than rendering `undefined`
+- [x] **No source URLs edited** — faults are injected, so there is nothing to revert. Confirm with `git diff`
+- [x] `npm run check` green
 
 **Commit:** `fix: harden degradation paths surfaced by fault injection`
 
@@ -486,6 +492,6 @@ Every requirement maps to the task that delivers it. Nothing orphaned.
 | T5 | Format + degradation | `████████████████████` | 20/20 | ~2 h |
 | T6 | Wire it up 🎯 | `████████████████████` | 15/15 | ~1.5 h |
 | T7 | Scheduler | `████████████████████` | 12/12 | ~1 h |
-| T8 | Degradation hardening | `░░░░░░░░░░░░░░░░░░░░` | 0/10 | ~1 h |
+| T8 | Degradation hardening | `████████████████████` | 10/10 | ~1 h |
 | T9 | README + sweep | `░░░░░░░░░░░░░░░░░░░░` | 0/14 | ~1 h |
-| | **Total** | `████████████████░░░░` | **120/144** | **~12 h** |
+| | **Total** | `██████████████████░░` | **130/144** | **~12 h** |

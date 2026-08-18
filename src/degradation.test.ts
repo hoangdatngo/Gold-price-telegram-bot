@@ -1,0 +1,148 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { formatMessage, getSnapshot } from "./format.ts";
+import type { FetchLike } from "./sources/http.ts";
+
+/**
+ * Degradation, end to end.
+ *
+ * T5's tests drive `formatMessage` with hand-made snapshots. These drive the whole path —
+ * both source modules, their validation and fallbacks, `Promise.allSettled`, and the
+ * formatter — by injecting faults at the network boundary. That integration wiring is a
+ * separate failure surface from the formatting logic, and BUG-011 lived precisely in it.
+ *
+ * @see PRD.md FR-16 to FR-22, AC-8, AC-9
+ */
+
+const TZ = "Asia/Ho_Chi_Minh";
+const NOW = new Date("2026-08-17T08:00:00Z");
+
+const GOLD_OK = { price: 4377.6 };
+const YAHOO_OK = {
+  chart: { result: [{ meta: { regularMarketPrice: 4437.3, chartPreviousClose: 4420.4 } }] },
+};
+const PNJ_OK = {
+  data: [{ masp: "SJC", tensp: "Vàng miếng SJC 999.9", giaban: 14420, giamua: 14120 }],
+  chinhanh: "hochiminh",
+  updateDate: "17/08/2026 13:17:24",
+};
+
+type Fault = "ok" | "down" | "garbage" | "http500";
+
+/** A fetch that answers each upstream according to the fault assigned to it. */
+function faulty(faults: { gold?: Fault; yahoo?: Fault; pnj?: Fault }): FetchLike {
+  return async (url) => {
+    const [fault, body] = url.includes("gold-api")
+      ? [faults.gold ?? "ok", GOLD_OK]
+      : url.includes("pnj")
+        ? [faults.pnj ?? "ok", PNJ_OK]
+        : [faults.yahoo ?? "ok", YAHOO_OK];
+
+    if (fault === "down") throw new Error("ECONNREFUSED");
+    if (fault === "http500") return { ok: false, status: 500, json: async () => ({}) };
+    // "garbage": a 200 carrying valid JSON of the wrong shape — the realistic break.
+    if (fault === "garbage")
+      return { ok: true, status: 200, json: async () => ({ hello: "world" }) };
+    return { ok: true, status: 200, json: async () => body };
+  };
+}
+
+const render = async (faults: Parameters<typeof faulty>[0]) => {
+  const snapshot = await getSnapshot({ fetchFn: faulty(faults), timezone: TZ, now: NOW });
+  return { snapshot, text: formatMessage(snapshot, { timezone: TZ, now: NOW }) };
+};
+
+/** No rendered message may ever leak a placeholder to the user. */
+function assertNoPlaceholders(text: string) {
+  for (const leak of ["undefined", "NaN", "null", "Invalid Date", "[object Object]"]) {
+    assert.ok(!text.includes(leak), `message must not contain ${leak}:\n${text}`);
+  }
+}
+
+test("gold-api down still replies, via the Yahoo fallback", async () => {
+  // AC-8, FR-17.
+  const { snapshot, text } = await render({ gold: "down" });
+  assert.equal(snapshot.world?.source, "yahoo-fallback");
+  assert.match(text, /4,437\.30/);
+  assert.match(text, /COMEX GC=F/, "must be labelled futures, not spot");
+  assert.match(text, /144\.200\.000 ₫/, "Vietnam unaffected");
+  assertNoPlaceholders(text);
+});
+
+test("Yahoo down keeps the spot price and silently omits the day change", async () => {
+  // FR-18.
+  const { snapshot, text } = await render({ yahoo: "down" });
+  assert.equal(snapshot.world?.source, "gold-api");
+  assert.equal(snapshot.world?.changePct, null);
+  assert.match(text, /\$4,377\.60/);
+  assert.ok(!text.includes("Day "), "no day-change line");
+  assertNoPlaceholders(text);
+});
+
+test("PNJ down renders the world section and marks Vietnam unavailable", async () => {
+  // AC-9, FR-19.
+  const { snapshot, text } = await render({ pnj: "down" });
+  assert.equal(snapshot.vietnam, null);
+  assert.match(text, /\$4,377\.60/);
+  assert.match(text, /🇻🇳 <b>Vietnam<\/b>\nunavailable right now/);
+  assertNoPlaceholders(text);
+});
+
+test("all three down yields an explanation, never silence and never a throw", async () => {
+  // FR-22.
+  const { snapshot, text } = await render({ gold: "down", yahoo: "down", pnj: "down" });
+  assert.deepEqual(snapshot, { world: null, vietnam: null });
+  assert.ok(text.trim().length > 0);
+  assert.match(text, /unavailable right now/i);
+  assertNoPlaceholders(text);
+});
+
+test("a 200 with unexpected JSON degrades rather than rendering undefined", async () => {
+  // The realistic upstream break: still 200, no longer the fields we rely on.
+  const { text } = await render({ gold: "garbage", yahoo: "garbage", pnj: "garbage" });
+  assertNoPlaceholders(text);
+  assert.match(text, /unavailable right now/i);
+});
+
+test("a 500 from every upstream degrades the same way", async () => {
+  const { text } = await render({ gold: "http500", yahoo: "http500", pnj: "http500" });
+  assertNoPlaceholders(text);
+  assert.match(text, /unavailable right now/i);
+});
+
+test("getSnapshot never rejects, whatever the upstreams do", async () => {
+  // FR-23 in practice: /price awaits this, so if it could throw the handler could too.
+  const faults: Fault[] = ["ok", "down", "garbage", "http500"];
+  for (const gold of faults) {
+    for (const yahoo of faults) {
+      for (const pnj of faults) {
+        const snapshot = await getSnapshot({
+          fetchFn: faulty({ gold, yahoo, pnj }),
+          timezone: TZ,
+          now: NOW,
+        });
+        const text = formatMessage(snapshot, { timezone: TZ, now: NOW });
+        assert.ok(text.trim().length > 0, `empty message for ${gold}/${yahoo}/${pnj}`);
+        assertNoPlaceholders(text);
+      }
+    }
+  }
+});
+
+test("a garbage previous close still yields the fallback price", async () => {
+  // BUG-011's regression, at the integration level this time.
+  const oddYahoo: FetchLike = async (url) => {
+    if (url.includes("gold-api")) throw new Error("down");
+    if (url.includes("pnj")) return { ok: true, status: 200, json: async () => PNJ_OK };
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({
+        chart: { result: [{ meta: { regularMarketPrice: 4454.3, chartPreviousClose: null } }] },
+      }),
+    };
+  };
+  const snapshot = await getSnapshot({ fetchFn: oddYahoo, timezone: TZ, now: NOW });
+  assert.equal(snapshot.world?.price, 4454.3);
+  assert.equal(snapshot.world?.changePct, null);
+});
