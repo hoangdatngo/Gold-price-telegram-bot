@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 0 Minor · 0 Nit |
+| **Open** | 0 Blocker · 2 Major · 1 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -12,6 +12,10 @@
 
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
+| BUG-024 | Major | T10 | `gapKeyboard` is untested; reusing the price callback id keeps the suite green | 2026-08-18 |
+| BUG-025 | Major | T10 | "buy-side guard fires" ticked, but only the metric is tested, not the warning | 2026-08-18 |
+| BUG-026 | Minor | T10 | The gap section carries no timestamp or staleness caveat, unlike every other section | 2026-08-18 |
+| BUG-027 | Nit | T10 | `FxRate.asOf` is captured with fallback logic and tests, but nothing reads it | 2026-08-18 |
 
 ## Resolved
 
@@ -1033,3 +1037,147 @@ value is ever shown — the relabelled heading is itself an honest signal, just 
 the reader rather than the log. For a single-user bot whose owner reads every message, that is
 adequate. Revisit if this is ever deployed somewhere nobody watches the output. Recorded so a
 later review does not re-raise it as new.
+
+---
+
+### BUG-024 · `gapKeyboard` is untested, and the mutation is user-visible
+
+- **Severity:** Major
+- **Status:** Open
+- **Task:** T10 · The gap
+- **Requirement:** FR-26, FR-6
+- **File:** `src/keyboard.ts:30-38`, `src/keyboard.test.ts`
+
+**Expected.** `gapKeyboard()` uses `GAP_REFRESH_CALLBACK`, distinct from the price keyboard's
+`REFRESH_CALLBACK`, so refreshing a `/gap` message re-renders the gap. The code comment says so
+outright: *"Necessary, not cosmetic: the handler decides which message to re-render from this
+alone."* A claim that load-bearing should have a test.
+
+**Actual.** Neither `gapKeyboard` nor `GAP_REFRESH_CALLBACK` appears in any test file. The
+existing `keyboard.test.ts` covers only `priceKeyboard`, so the entire T10 addition to this
+module is unguarded.
+
+This is not hypothetical. Editing `gapKeyboard` to emit `REFRESH_CALLBACK` instead leaves the
+suite at **132/132 green**, while on a device it silently breaks `/gap`: tapping Refresh routes
+to `bot.callbackQuery(REFRESH_CALLBACK)`, which calls `refreshInPlace(ctx, priceMessage,
+priceKeyboard)` and replaces the gap message with the full price message. The user watches their
+gap view turn into something else, with no error to explain it.
+
+**Reproduce.**
+
+    sed -i 's|GAP_REFRESH_CALLBACK);|REFRESH_CALLBACK);|' src/keyboard.ts
+    npm test     # 132/132 pass — the bug is invisible
+
+**Suggested fix.** Extend `keyboard.test.ts` with the mirror of the existing price-keyboard
+tests, plus the assertion that actually matters — that the two callback ids differ, and that
+each keyboard carries the id its own handler is registered for, so the pairing cannot drift.
+
+---
+
+### BUG-025 · "buy-side guard fires" is ticked, but only the metric is tested
+
+- **Severity:** Major
+- **Status:** Open
+- **Task:** T10 · The gap
+- **Requirement:** FR-32
+- **File:** `src/gap.ts:74-80`, `src/gap.test.ts` — *"Yahoo's interbank rate visibly breaks the buy-side guard"*
+
+**Expected.** T10's ticked Verify box reads *"Test: the buy-side guard fires on a deliberately
+wrong rate (FR-32)"*. FR-32 says the buy-side gap is *"computed as a correctness guard and
+logged when implausible"*. The guard is the `console.warn` in `computeGap`; "fires" means it
+emits.
+
+**Actual.** The test asserts only that `buyGapPct` exceeds 0.5% when given Yahoo's rate. It never
+observes the warning. Deleting the entire `if (Math.abs(buyGapPct) > BUY_GAP_WARN_PCT)` block
+leaves the suite at **132/132 green** — so the detection half of FR-32, the half that makes a
+wrong rate noticeable to an operator, has no coverage at all.
+
+The substantive claim is true: a wrong rate does move the buy side, and that is tested. What is
+untested is that the code *acts* on it. Filed Major on that basis; under a strict reading of "a
+ticked box that does not hold" it is a Blocker, and that call belongs to the user. It matters
+more than a routine coverage gap because FR-32 is one of only two defences against Trap 4, the
+highest-rated risk in the plan.
+
+**Reproduce.** Delete the warn block from `computeGap`, run `npm test` — all green.
+
+**Suggested fix.** Capture `console.warn` in the test and assert it fires for a wrong rate *and
+stays silent for the correct one*. The second half matters as much as the first: a guard that
+always warns is noise, and would be ignored exactly when it mattered.
+
+---
+
+### BUG-026 · The gap section carries no timestamp or staleness caveat
+
+- **Severity:** Minor
+- **Status:** Open
+- **Task:** T10 · The gap
+- **Requirement:** FR-15a, PRD §5, §6.1 Trap 4
+- **File:** `src/format.ts` — `gapBlock`
+
+**Expected.** PRD §5 states the principle explicitly: *"Each price section carries its own
+timestamp, because the two sources update on different clocks."* The gap depends on **three**
+clocks — gold-api's live spot, PNJ's `updateDate`, and Vietcombank's `UpdatedDate` — so it is
+the section most exposed to them diverging.
+
+**Actual.** `gapBlock` renders a heading, a figure and the rate. No timestamp, no staleness
+notice. On a weekend the message reads:
+
+    🇻🇳 Vietnam — SJC bar @ PNJ (hochiminh)
+    ...
+    🕐 16/08/2026 09:59 · PNJ ⚠️ not updated today     <- warned
+
+    📊 Vietnam vs World — SJC sell
+    +3.381.450 ₫   (+2.40%)                           <- same stale input, unqualified
+
+The Vietnam block warns that its number is old; the gap block, computed *from that very number*
+against a live world price, presents its result with no caveat. Vietcombank does not quote at
+weekends either, so the rate may be Friday's as well.
+
+The distortion is the same order as one we already flag:
+
+| World moves over the weekend | Gap shifts by |
+|---|---|
+| 0.5% | 704.232 ₫ — 21% of the gap |
+| 1% | 1.408.464 ₫ — 42% of the gap |
+| 2% | 2.816.929 ₫ — 83% of the gap |
+
+FR-28 flags a futures-derived gap because it distorts by ~40%. A 1% weekend move distorts by
+42% and says nothing. That inconsistency is the finding.
+
+The owner did decide (2026-08-18) that the gap should still be *computed* normally at weekends
+rather than suppressed, and that decision stands. What was never decided is whether the result
+should be *labelled* — and the PRD records neither the decision nor its rationale.
+
+**Reproduce.** Render a snapshot with `isStale: true` and an `updatedAt` two days back; the gap
+block is identical to the fresh case apart from the arithmetic.
+
+**Suggested fix.** Pass `vietnam.isStale` into `gapBlock` and append the same
+`⚠️ not updated today` marker the Vietnam section already uses, so one stale input is disclosed
+in each place it affects. Record the decision in PRD §13 either way. This would also give
+`FxRate.asOf` a consumer — see BUG-027.
+
+---
+
+### BUG-027 · `FxRate.asOf` has no reader
+
+- **Severity:** Nit
+- **Status:** Open
+- **Task:** T10 · The gap
+- **File:** `src/types.ts` (`FxRate.asOf`), `src/sources/fx.ts` — `parseUpdatedDate`
+
+**Expected.** Fields exist because something consumes them. `WorldPrice.asOf` drives the world
+timestamp (FR-14); `VietnamPrice.updatedAt` drives the Vietnam one (FR-15).
+
+**Actual.** `FxRate.asOf` is declared, populated by a `parseUpdatedDate` helper with its own
+fallback branch, and covered by two tests — then read by nothing outside those tests. The gap
+section displays no timestamp (BUG-026), so the value never reaches a user.
+
+Small, but it is the speculative-field smell TECHNICAL_GUIDELINES §5 warns against, and carrying
+a fallback path for a value nobody reads is maintenance cost with no return.
+
+**Reproduce.** `grep -rn "asOf" src/` — every `fx` hit is inside `fx.ts` or `fx.test.ts`.
+
+**Suggested fix.** Decide it together with BUG-026. If the gap section gains a timestamp, `asOf`
+earns its place and `parseUpdatedDate` becomes load-bearing. If not, drop both the field and the
+helper — Vietcombank's rate would then be stamped by nothing, which is honest, since we would
+not be showing a time.
