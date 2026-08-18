@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | **Last updated** | 2026-08-18 |
-| **Open** | 0 Blocker · 0 Major · 1 Minor · 1 Nit |
+| **Open** | 0 Blocker · 0 Major · 0 Minor · 1 Nit |
 
 > Logged by `/review`. Fixes go through `/executing`; this file is never edited by hand
 > except to change a **Status**. Ids are permanent and never reused.
@@ -13,7 +13,6 @@
 | ID | Sev | Task | Summary | Found |
 |---|---|---|---|---|
 | BUG-004 | Nit | T0 | No `.gitattributes`; line-ending behaviour depends on each machine's config | 2026-08-18 |
-| BUG-009 | Minor | T2 | No automated coverage for `src/index.ts`; command replies can regress undetected | 2026-08-18 |
 
 ## Resolved
 
@@ -26,12 +25,15 @@
 | BUG-006 | Minor | T1 | No test guarded the returned `telegramBotToken` | 2026-08-18 |
 | BUG-007 | Major | T2 | A second instance killed the first with an unhandled 409 | 2026-08-18 |
 | BUG-008 | Minor | T2 | An invalid token exited with a raw stack trace | 2026-08-18 |
+| BUG-009 | Minor | T2 → T6 | No coverage for `index.ts`; replies extracted to `messages.ts` and tested | 2026-08-18 |
 | BUG-010 | Nit | docs | `/review` flagged FR-1-mandated chat-id logging as a Blocker | 2026-08-18 |
 | BUG-011 | Major | T3 | A malformed `chartPreviousClose` destroyed the FR-17 Yahoo fallback | 2026-08-18 |
 | BUG-012 | Minor | T3 | `changeAbs` mixed the futures move with the spot price; removed | 2026-08-18 |
 | BUG-013 | Minor | T4 | `parsePnjDate` accepted impossible dates and rolled them over silently | 2026-08-18 |
 | BUG-014 | Minor | T5 | `label` unrendered — **won't fix**, heading kept stable by choice | 2026-08-18 |
 | BUG-015 | Nit | T5 | Flat market rendered `▲ +0.00%`; arrow now follows the rounded value | 2026-08-18 |
+| BUG-016 | Minor | T6 | `isNotModified` (FR-8) had no coverage; extracted and tested | 2026-08-18 |
+| BUG-017 | Minor | T6 | A throwing `answerCallbackQuery` in `finally` masked the original error | 2026-08-18 |
 
 ---
 
@@ -344,7 +346,7 @@ node --env-file=/tmp/bad.env src/index.ts
 ### BUG-009 · No automated coverage for `src/index.ts`
 
 - **Severity:** Minor (test coverage)
-- **Status:** Open
+- **Status:** Fixed in T6
 - **Task:** T2
 - **File:** `src/index.ts`
 
@@ -640,3 +642,78 @@ The residual risk stands and is accepted: if PNJ renames or re-grades the row, t
 keeps asserting the old product name and nothing fails. Revisit only if that happens, or if
 `label` ever gains a consumer — at which point it also needs the escaping test that
 currently covers `branch` only.
+
+---
+
+### BUG-016 · FR-8's `isNotModified` has no automated coverage
+
+- **Severity:** Minor (test coverage)
+- **Status:** Fixed in a follow-up to T6
+- **Task:** T6
+- **Requirement:** FR-8
+- **File:** `src/index.ts` — `isNotModified`, and the `callbackQuery` handler
+
+**Expected.** FR-8 is unusually specific — swallow *only* `message is not modified`, and
+the plan spells out "No blanket catch". A rule stated that precisely deserves a test.
+
+**Actual.** `isNotModified` is module-private and referenced by zero tests. Replacing the
+handler's `catch (err) { if (!isNotModified(err)) throw err; }` with a bare `catch {}`
+passes all 72 tests. So does deleting the check and swallowing everything.
+
+Manual verification covered it once — the double-tap on the device — but that evidence
+expires the moment the handler is touched, and this handler is exactly the kind that gets
+"simplified" later.
+
+The gap is narrower than BUG-009 but the same shape: the behaviour a requirement names is
+guarded by nothing that fails.
+
+**Reproduce.** Change the handler body to `catch {}` and run `npm test`; 72/72 pass.
+
+**Suggested fix.** Export `isNotModified` and test it directly against a real
+`GrammyError`: one carrying `message is not modified` returns true, a 400 with any other
+description returns false, and a plain `Error` returns false. That last case matters —
+`err instanceof GrammyError` is what stops an unrelated failure being swallowed.
+
+---
+
+### BUG-017 · A throwing `answerCallbackQuery` masks the original error
+
+- **Severity:** Minor
+- **Status:** Fixed in a follow-up to T6
+- **Task:** T6
+- **Requirement:** FR-7, FR-23
+- **File:** `src/index.ts` — the `callbackQuery` handler
+
+**Expected.** When the edit fails for a real reason, `bot.catch` logs *that* reason. FR-7's
+requirement that the spinner always clear should not cost us the diagnosis.
+
+**Actual.** `answerCallbackQuery()` sits in a `finally`, so if it throws it replaces the
+exception propagating out of the `catch`:
+
+```
+edit fails, answer ok    -> EDIT FAILED: 400 chat not found
+edit fails, answer fails -> answerCallbackQuery: query is too old   <- original lost
+```
+
+`answerCallbackQuery` throwing is not hypothetical: Telegram invalidates a callback query
+after roughly a minute, so a slow upstream — the very case where the edit is most likely to
+have failed — makes both fail together. The log then names the symptom and hides the cause,
+which is the worst combination when debugging from logs alone.
+
+**Reproduce.** Any `try/catch/finally` where both the `catch` rethrows and the `finally`
+throws: the `finally`'s exception wins and the original is discarded.
+
+**Suggested fix.** Keep the guarantee, drop the masking — answer first, and never let that
+call throw:
+
+```ts
+bot.callbackQuery(REFRESH_CALLBACK, async (ctx) => {
+  // FR-7: clear the spinner first, and never let this failure hide a real one.
+  await ctx.answerCallbackQuery().catch((err) => console.error("[answerCallbackQuery]", err));
+  try {
+    await ctx.editMessageText(await priceMessage(), { … });
+  } catch (err) {
+    if (!isNotModified(err)) throw err;
+  }
+});
+```
